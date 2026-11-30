@@ -3,7 +3,7 @@
   const API = 'https://geog328-terrain-classroom.skwldnjs57.chatgpt.site';
   const sessionKey = 'geog328-terrain-group-v1';
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-  const tabs = ['tin','examples'];
+  const tabs = ['tin','cloud','examples'];
   let auth = null, snapshot = null, pollTimer = null, saveTimer = null;
   const panel = name => $(name + 'Panel');
   function activate(name) {

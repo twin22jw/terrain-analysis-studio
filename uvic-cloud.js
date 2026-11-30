@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const canvases = [$('cloudGround'), $('cloudSurface')];
   const status = $('cloudStatus');
-  let data = null, loading = false, yaw = -.75, pitch = .62;
+  let data = null, loading = false, yaw = 0, pitch = 1.18;
   let zoom = 1, density = .7, scheduled = false, selectedIndex = null;
   let panX = 0, panY = 0, panMode = false, map = null, mapPoint = null;
   let buildings = [], cornett = null, cornettIndex = null, selectedLandmark = '';
@@ -103,6 +103,13 @@
     }
     map.fitBounds(outline.getBounds().pad(.1));
     L.control.scale({imperial:false}).addTo(map);
+    const north=L.control({position:'bottomright'});
+    north.onAdd=()=>{
+      const label=L.DomUtil.create('div','cloud-map-compass');
+      label.textContent='N ↑';
+      return label;
+    };
+    north.addTo(map);
     const selectFromMap=event=>{
       if(!data||!outline.getBounds().contains(event.latlng))return;
       const [x,y]=localPoint(event.latlng.lat,event.latlng.lng);
@@ -117,6 +124,7 @@
   function locateCornett(){
     if(!data||cornettIndex===null)return;
     selectIndex(cornettIndex,'Cornett Building');
+    yaw=0;pitch=1.18;
     zoom=3; $('cloudZoom').value='3'; $('cloudZoomLabel').textContent='3.0×';
     panX=0;panY=0;
     const point=project(data.dsm[cornettIndex],Math.cos(yaw),Math.sin(yaw),Math.cos(pitch),Math.sin(pitch),.52*zoom,canvases[1].width,canvases[1].height);
@@ -138,8 +146,8 @@
     const across = x * cosY - y * sinY;
     const depth = x * sinY + y * cosY;
     return {x: width / 2 + across * scale + panX,
-            y: height / 2 + 35 + (depth * sinP - z * cosP) * scale + panY,
-            depth: depth * cosP + z * sinP, z: point[2]};
+            y: height / 2 + 35 + (-depth * sinP - z * cosP) * scale + panY,
+            depth: -depth * cosP + z * sinP, z: point[2]};
   }
 
   function setZoom(value, canvas, focusX, focusY) {
@@ -175,6 +183,15 @@
       ctx.fillStyle = point.type?({ground:'#57c9d3',building:'#f0b44d',vegetation:'#91d875'}[point.type]):colour(point.z);
       ctx.fillRect(point.x - 1.25, point.y - 1.25, 2.5, 2.5);
     }
+    const cornerSize=data.grid.size;
+    const cornersToLabel=[['SW',0],['SE',cornerSize-1],['NW',(cornerSize-1)*cornerSize],['NE',cornerSize*cornerSize-1]];
+    ctx.font='700 13px DM Sans, sans-serif';
+    for(const [name,index] of cornersToLabel){
+      const corner=p(data.dtm[index]);
+      if(corner.x<10||corner.x>width-32||corner.y<36||corner.y>height-32)continue;
+      ctx.fillStyle='#f9f7e8';ctx.fillRect(corner.x-3,corner.y-19,31,20);
+      ctx.fillStyle='#173a39';ctx.fillText(name,corner.x+2,corner.y-4);
+    }
     if(selectedIndex !== null){
       const selected = p(gridPoints[selectedIndex]);
       ctx.beginPath();ctx.arc(selected.x, selected.y, 8, 0, Math.PI*2);
@@ -193,6 +210,18 @@
     ctx.fillText('UVic campus area · 900 × 900 m', 20, 29);
     ctx.fillStyle = '#a5c8c1';ctx.font = '13px DM Sans, sans-serif';
     ctx.fillText(`${visible.length.toLocaleString()} displayed points`, 20, height - 19);
+    const origin=p([450,450,37]), north=p([450,550,37]), east=p([550,450,37]);
+    const cx=width-59,cy=height-57;
+    ctx.fillStyle='#0b2530e8';ctx.fillRect(cx-39,cy-36,78,74);
+    const axis=(target,label)=>{
+      const dx=target.x-origin.x,dy=target.y-origin.y,length=Math.hypot(dx,dy)||1;
+      const tx=cx+dx/length*23,ty=cy+dy/length*23;
+      ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(tx,ty);
+      ctx.strokeStyle='#fff7cf';ctx.lineWidth=2.4;ctx.stroke();
+      ctx.fillStyle='#fff7cf';ctx.font='800 15px DM Sans, sans-serif';
+      ctx.fillText(label,tx+dx/length*5-5,ty+dy/length*5+5);
+    };
+    axis(north,'N');axis(east,'E');
   }
 
   function render() {
@@ -256,7 +285,7 @@
     setZoom(zoom + step, canvas, canvas.width / 2, canvas.height / 2 + 35);
   }));
   $('cloudReset').addEventListener('click', () => {
-    yaw = -.75; pitch = .62; zoom = 1; panX=0;panY=0;
+    yaw = 0; pitch = 1.18; zoom = 1; panX=0;panY=0;
     $('cloudZoom').value = 1; $('cloudZoomLabel').textContent = '1.0×'; schedule();
   });
   $('cloudPanMode').addEventListener('click',()=>{

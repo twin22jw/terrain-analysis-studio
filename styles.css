@@ -36,7 +36,7 @@
 .cloud-grid figcaption{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.3rem .8rem;padding:.9rem 1rem;background:#ecf3eb;color:#214943}
 .cloud-grid figcaption strong{font:700 1.2rem Fraunces,serif}
 .cloud-grid figcaption span{font-size:.8rem;color:#567365;align-self:center}
-.cloud-class-controls{display:flex;flex-wrap:wrap;gap:.45rem 1rem;margin:0;padding:.55rem 1rem;border:0;border-bottom:1px solid #d7e4d9;background:#f7faf5;color:#244e46}
+.cloud-class-controls{display:flex;flex-wrap:wrap;gap:.45rem 1rem;margin:0;padding:.65rem 1rem;border:0;border-top:1px solid #d7e4d9;background:#f7faf5;color:#244e46}
 .cloud-class-controls legend{float:left;width:100%;padding:0;font-size:.8rem;font-weight:800}
 .cloud-class-controls label{display:inline-flex;align-items:center;gap:.35rem;font-size:.82rem;cursor:pointer}
 .cloud-class-controls input{accent-color:#176f64}
@@ -46,6 +46,7 @@
 .cloud-map-card .primary{margin:.85rem 0 .35rem}
 .cloud-map-card .map-note{font-size:.82rem;color:#617466}
 .cornett-tooltip{border:1px solid #af7100!important;background:#fff8db!important;color:#59400e!important;font-weight:800;box-shadow:0 2px 8px #1a2e2940}
+.cloud-map-compass{padding:.3rem .5rem;background:#fffdf1ee;border:1px solid #879789;border-radius:4px;box-shadow:0 1px 6px #1a2e2933;color:#173a39;font-size:.95rem;font-weight:800;letter-spacing:.04em}
 .cloud-canvas-wrap{position:relative}
 .cloud-zoom-buttons{position:absolute;top:.75rem;right:.75rem;display:grid;gap:.3rem;z-index:1}
 .cloud-zoom-buttons button{display:grid;place-items:center;width:39px;height:39px;border:1px solid #8eb2ae;border-radius:5px;background:#f7fcf8ed;color:#173d3b;box-shadow:0 2px 7px #102c3755;font-size:1.4rem;font-weight:800;line-height:1}

@@ -85,11 +85,24 @@
     for(const point of points)point.z=elevation(point.x,point.y);
     return {points,triangles:triangulate(points)};
   }
+  const dem3dMesh=(()=>{
+    const size=21,points=[],triangles=[];
+    for(let r=0;r<size;r++)for(let c=0;c<size;c++){
+      const x=(c+.5)/size,y=(r+.5)/size;
+      points.push({x,y,z:elevation(x,y)});
+    }
+    for(let r=0;r<size-1;r++)for(let c=0;c<size-1;c++){
+      const a=r*size+c,b=a+1,d=a+size,e=d+1;
+      triangles.push([a,b,d],[b,e,d]);
+    }
+    return {points,triangles,gridSize:size,guided:false};
+  })();
   let currentMesh=null,viewYaw=-.78,viewPitch=.62;
-  function drawTin3d(canvas,wireframe) {
-    if(!currentMesh)return;
+  function drawMesh3d(canvas,mesh,mode) {
+    if(!mesh)return;
+    const wireframe=mode==='wire',regular=mode==='dem';
     const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
-    const {points,triangles,guided}=currentMesh;
+    const {points,triangles,guided,gridSize}=mesh;
     const exaggeration=Number($('verticalExaggeration').value);
     const cosY=Math.cos(viewYaw),sinY=Math.sin(viewYaw),cosP=Math.cos(viewPitch),sinP=Math.sin(viewPitch);
     const world=p=>({x:p.x-.5,y:p.y-.5,z:(p.z-45)/180*.42*exaggeration});
@@ -118,7 +131,20 @@
       const mean=triangle.reduce((sum,i)=>sum+points[i].z,0)/3;
       ctx.fillStyle=colour(mean,45,225);ctx.fill();
       ctx.fillStyle=`rgba(19,36,38,${((1-light)*.48).toFixed(3)})`;ctx.fill();
-      if($('tinEdges').checked){ctx.strokeStyle='#183b3c66';ctx.lineWidth=.9;ctx.stroke();}
+      if(!regular&&$('tinEdges').checked){ctx.strokeStyle='#183b3c66';ctx.lineWidth=.9;ctx.stroke();}
+    }
+    if(regular){
+      ctx.strokeStyle='#234a5077';ctx.lineWidth=.8;
+      for(let r=0;r<gridSize;r++){
+        ctx.beginPath();for(let c=0;c<gridSize;c++){
+          const p=top[r*gridSize+c];c?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);
+        }ctx.stroke();
+      }
+      for(let c=0;c<gridSize;c++){
+        ctx.beginPath();for(let r=0;r<gridSize;r++){
+          const p=top[r*gridSize+c];r?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);
+        }ctx.stroke();
+      }
     }
     for(const i of [0,1,2,3]){
       const p=top[points.findIndex(q=>Math.abs(q.x-corners[i].x)<1e-9&&Math.abs(q.y-corners[i].y)<1e-9)];
@@ -133,8 +159,8 @@
       }
     }
   }
-  function renderTin3d(){drawTin3d($('tinWire3d'),true);drawTin3d($('tinSurface3d'),false);}
-  for(const canvas of [$('tinWire3d'),$('tinSurface3d')]){
+  function renderTin3d(){drawMesh3d($('demSurface3d'),dem3dMesh,'dem');drawMesh3d($('tinWire3d'),currentMesh,'wire');drawMesh3d($('tinSurface3d'),currentMesh,'surface');}
+  for(const canvas of [$('demSurface3d'),$('tinWire3d'),$('tinSurface3d')]){
     let last=null;
     canvas.addEventListener('pointerdown',event=>{last={x:event.clientX,y:event.clientY};canvas.setPointerCapture(event.pointerId);});
     canvas.addEventListener('pointermove',event=>{if(!last)return;viewYaw+=(event.clientX-last.x)*.009;viewPitch=clamp(viewPitch+(event.clientY-last.y)*.005,.18,1.35);last={x:event.clientX,y:event.clientY};renderTin3d();});

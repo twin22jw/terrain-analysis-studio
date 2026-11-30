@@ -8,7 +8,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-BBOX = (48.46290, -123.31586, 48.47104, -123.30368)
+BBOX = (48.45885, -123.31766, 48.46699, -123.30543)
 url = ('https://api.openstreetmap.org/api/0.6/map?bbox='
        f'{BBOX[1]},{BBOX[0]},{BBOX[3]},{BBOX[2]}')
 request = urllib.request.Request(url, headers={

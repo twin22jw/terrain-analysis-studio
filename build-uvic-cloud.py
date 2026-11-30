@@ -1,7 +1,7 @@
-"""Create a small teaching sample from the LidarBC 2019 UVic LAZ tile.
+"""Create a Ring Road teaching sample from two LidarBC 2019 UVic LAZ tiles.
 
 Run with laspy[lazrs], numpy, scipy installed:
-    python build-uvic-cloud.py path/to/bc_092b044_3_2_4_xyes_8_utm10_2019.laz
+    python build-uvic-cloud.py path/to/bc_092b044_3_2_2_xyes_8_utm10_2019.laz path/to/bc_092b044_3_2_4_xyes_8_utm10_2019.laz
 The source file is not included in the website; its official URL is in README.md.
 """
 import json
@@ -12,9 +12,11 @@ import laspy
 import numpy as np
 from scipy.ndimage import distance_transform_edt
 
-source = Path(sys.argv[1])
+sources = [Path(path) for path in sys.argv[1:]]
+if len(sources) != 2:
+    raise SystemExit("Pass the two adjacent 2019 LidarBC LAZ tiles (_2 and _4).")
 output = Path(__file__).with_name("uvic-cloud.json")
-xmin, ymin, width, spacing = 476650, 5367800, 900, 5
+xmin, ymin, width, spacing = 476520, 5367350, 900, 5
 size = width // spacing
 ground_sum = np.zeros((size, size), dtype=np.float64)
 ground_count = np.zeros((size, size), dtype=np.int32)
@@ -24,8 +26,10 @@ in_crop = 0
 rng = np.random.default_rng(328)
 raw_ground, raw_first = [], []
 
-with laspy.open(source) as reader:
-    total = reader.header.point_count
+total = 0
+for source in sources:
+  with laspy.open(source) as reader:
+    total += reader.header.point_count
     for chunk in reader.chunk_iterator(1_000_000):
         x, y, z = np.asarray(chunk.x), np.asarray(chunk.y), np.asarray(chunk.z)
         inside = ((x >= xmin) & (x < xmin + width) &
@@ -69,8 +73,11 @@ points = lambda values: [
 ]
 data = {
     "source": {
-        "name": "bc_092b044_3_2_4_xyes_8_utm10_2019.laz",
-        "url": "https://nrs.objectstore.gov.bc.ca/gdwuts/092/092b/2019/pointcloud/bc_092b044_3_2_4_xyes_8_utm10_2019.laz",
+        "name": "bc_092b044_3_2_2 and _3_2_4 2019 LAZ tiles",
+        "tiles": [
+            {"name": source.name, "url": "https://nrs.objectstore.gov.bc.ca/gdwuts/092/092b/2019/pointcloud/" + source.name}
+            for source in sources
+        ],
         "index": "https://www.arcgis.com/home/item.html?id=5f6a1f31212a4cb2826743d2e52ef02a",
         "year": 2019,
         "classification_counts_in_crop": class_counts,

@@ -3,15 +3,15 @@
   const canvases = [$('cloudGround'), $('cloudSurface')];
   const status = $('cloudStatus');
   let data = null, loading = false, yaw = 0, pitch = 1.18;
-  let zoom = 1, density = .7, scheduled = false, selectedIndex = null;
+  let zoom = 1, density = 1, scheduled = false, selectedIndex = null;
   let panX = 0, panY = 0, panMode = false, map = null, mapPoint = null;
   let buildings = [], cornett = null, cornettIndex = null, selectedLandmark = '';
   let rawTypes = [], gridTypes = [];
   const corners = {
-    sw: [48.46290094245782, -123.3158577009899],
-    se: [48.46293370947339, -123.30368349582544],
-    nw: [48.47099762694772, -123.31590794877617],
-    ne: [48.47103040323192, -123.30373180696913]
+    sw: [48.45885336801622, -123.31760613910292],
+    se: [48.45888631775186, -123.30543290316926],
+    nw: [48.46695005726608, -123.31765665749803],
+    ne: [48.46698301632205, -123.30548148535232]
   };
   const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
   const lerp = (a,b,t) => a+(b-a)*t;
@@ -183,15 +183,6 @@
       ctx.fillStyle = point.type?({ground:'#57c9d3',building:'#f0b44d',vegetation:'#91d875'}[point.type]):colour(point.z);
       ctx.fillRect(point.x - 1.25, point.y - 1.25, 2.5, 2.5);
     }
-    const cornerSize=data.grid.size;
-    const cornersToLabel=[['SW',0],['SE',cornerSize-1],['NW',(cornerSize-1)*cornerSize],['NE',cornerSize*cornerSize-1]];
-    ctx.font='700 13px DM Sans, sans-serif';
-    for(const [name,index] of cornersToLabel){
-      const corner=p(data.dtm[index]);
-      if(corner.x<10||corner.x>width-32||corner.y<36||corner.y>height-32)continue;
-      ctx.fillStyle='#f9f7e8';ctx.fillRect(corner.x-3,corner.y-19,31,20);
-      ctx.fillStyle='#173a39';ctx.fillText(name,corner.x+2,corner.y-4);
-    }
     if(selectedIndex !== null){
       const selected = p(gridPoints[selectedIndex]);
       ctx.beginPath();ctx.arc(selected.x, selected.y, 8, 0, Math.PI*2);
@@ -207,7 +198,7 @@
       }
     }
     ctx.fillStyle = '#d1e8e1';ctx.font = '600 17px DM Sans, sans-serif';
-    ctx.fillText('UVic campus area · 900 × 900 m', 20, 29);
+    ctx.fillText('UVic Ring Road area · 900 × 900 m', 20, 29);
     ctx.fillStyle = '#a5c8c1';ctx.font = '13px DM Sans, sans-serif';
     ctx.fillText(`${visible.length.toLocaleString()} displayed points`, 20, height - 19);
     const origin=p([450,450,37]), north=p([450,550,37]), east=p([550,450,37]);
@@ -233,7 +224,7 @@
     draw(canvases[0], ground, data.dtm);
     draw(canvases[1], surface, data.dsm, mode==='raw'?rawTypes:gridTypes);
     $('cloudGroundCount').textContent = mode === 'raw'
-      ? `${ground.length.toLocaleString()} sampled ground-classified returns from the source tile`
+      ? `${ground.length.toLocaleString()} sampled ground-classified returns from the source tiles`
       : `${ground.length.toLocaleString()} 5 m terrain-height samples`;
     $('cloudSurfaceCount').textContent = mode === 'raw'
       ? `${surface.length.toLocaleString()} sampled first returns · coloured by terrain height and mapped footprints`
@@ -245,7 +236,7 @@
     if(data || loading) {schedule();return;}
     loading = true;
     try {
-      const [response,footprints]=await Promise.all([fetch('uvic-cloud.json'),fetch('uvic-buildings.geojson')]);
+      const [response,footprints]=await Promise.all([fetch('uvic-cloud.json?v=ring-1'),fetch('uvic-buildings.geojson?v=ring-1')]);
       if(!response.ok) throw Error(`HTTP ${response.status}`);
       if(!footprints.ok) throw Error(`building map HTTP ${footprints.status}`);
       data = await response.json();
@@ -259,7 +250,7 @@
       prepareTypes();
       initMap();
       const s = data.source, grid = data.grid;
-      status.textContent = `${s.point_count_crop.toLocaleString()} source returns in the campus-area crop · ${grid.ground_cells_observed.toLocaleString()} observed ground cells · ${s.year} survey`;
+      status.textContent = `${s.point_count_crop.toLocaleString()} source returns in the Ring Road crop · ${grid.ground_cells_observed.toLocaleString()} observed ground cells · ${s.year} survey`;
       schedule();
     } catch(error) {
       status.textContent = `The LiDAR sample could not be loaded (${error.message}). Please refresh the page.`;

@@ -3,9 +3,7 @@
   const API = 'https://geog328-terrain-classroom.skwldnjs57.chatgpt.site';
   const sessionKey = 'geog328-terrain-group-v1';
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-  const tabs = ['dem','tin','examples'];
-  let uvic, sooke, uvicMap, uvicOverlay, aMarker, bMarker, transect;
-  let endpoint = 'A';
+  const tabs = ['tin','examples'];
   let auth = null, snapshot = null, pollTimer = null, saveTimer = null;
   const panel = name => $(name + 'Panel');
   function activate(name) {
@@ -16,89 +14,37 @@
       $(tab + 'Tab').setAttribute('aria-selected', String(active));
     }
     history.replaceState(null, '', location.pathname + '?activity=' + name);
-    if (name === 'dem' && uvicMap) setTimeout(() => uvicMap.invalidateSize(), 10);
     window.scrollTo({top:0,behavior:'smooth'});
   }
   for (const tab of tabs) $(tab + 'Tab').addEventListener('click', () => activate(tab));
   const initial = new URL(location.href).searchParams.get('activity');
   if (tabs.includes(initial)) activate(initial);
+  else activate('tin');
 
   const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
   const lerp = (a,b,t) => a+(b-a)*t;
-  function gridValue(array,rows,cols,x,y) {
-    const gx=clamp(x,0,1)*(cols-1), gy=clamp(y,0,1)*(rows-1);
-    const c=Math.floor(gx), r=Math.floor(gy), tx=gx-c, ty=gy-r;
-    const at=(row,col)=>array[clamp(row,0,rows-1)*cols+clamp(col,0,cols-1)];
-    const p=[at(r,c),at(r,c+1),at(r+1,c),at(r+1,c+1)];
-    if (p.some(v=>v==null)) return null;
-    return lerp(lerp(p[0],p[1],tx),lerp(p[2],p[3],tx),ty);
-  }
   const ramp=[[40,107,115],[133,185,153],[224,232,171],[222,166,100],[146,80,79]];
   function colour(value,min,max,alpha=1) {
     const t=clamp((value-min)/(max-min),0,.9999)*(ramp.length-1),i=Math.floor(t),f=t-i;
     const rgb=ramp[i].map((v,k)=>Math.round(lerp(v,ramp[i+1][k],f)));
     return `rgba(${rgb.join(',')},${alpha})`;
   }
-  const xyToLatLng=(x,y,bounds)=>[lerp(bounds[2],bounds[0],y),lerp(bounds[1],bounds[3],x)];
-  const latLngToXY=(lat,lng,bounds)=>[(lng-bounds[1])/(bounds[3]-bounds[1]),(bounds[2]-lat)/(bounds[2]-bounds[0])];
-  function mapImage(source) {
-    const canvas=document.createElement('canvas');canvas.width=540;canvas.height=440;
-    const ctx=canvas.getContext('2d'),data=uvic.samples[source];
-    for(let y=0;y<canvas.height;y+=4) for(let x=0;x<canvas.width;x+=4){
-      const value=gridValue(data,uvic.rows,uvic.cols,x/canvas.width,y/canvas.height);
-      ctx.fillStyle=value==null?'#d8e5dc':colour(value,0,100,.93);
-      ctx.fillRect(x,y,4,4);
+  // Invented surface: a sloping upland, a narrow steep face, and a lower terrace.
+  // The two curves mark cliff top and toe, where surface slope changes sharply.
+  const cliffTop = y => .45 + .075*Math.sin(2*Math.PI*y+.3);
+  const cliffToe = y => cliffTop(y)+.038;
+  function elevation(x,y) {
+    const relative=(x-cliffTop(y))/(cliffToe(y)-cliffTop(y));
+    const drop=clamp(relative,0,1);
+    return 195 - 18*x + 18*y + 7*Math.sin(2*Math.PI*y)*Math.cos(2*Math.PI*x) - 125*drop;
+  }
+  function drawBreaklines(ctx,w,h,emphasize) {
+    ctx.save();ctx.setLineDash(emphasize?[]:[6,5]);ctx.lineWidth=emphasize?2.8:1.5;
+    for (const [curve,color] of [[cliffTop,'#813c2e'],[cliffToe,'#2c6172']]) {
+      ctx.beginPath();for(let i=0;i<=100;i++){const y=i/100,x=curve(y);i?ctx.lineTo(x*w,y*h):ctx.moveTo(x*w,y*h);}
+      ctx.strokeStyle=color;ctx.stroke();
     }
-    return canvas.toDataURL('image/png');
-  }
-  function distance(a,b){const R=6371000,toRad=Math.PI/180,dlat=(b[0]-a[0])*toRad,dlon=(b[1]-a[1])*toRad;const q=Math.sin(dlat/2)**2+Math.cos(a[0]*toRad)*Math.cos(b[0]*toRad)*Math.sin(dlon/2)**2;return R*2*Math.atan2(Math.sqrt(q),Math.sqrt(1-q));}
-  function renderProfile(){
-    if(!uvic||!aMarker||!bMarker)return;
-    const a=aMarker.getLatLng(),b=bMarker.getLatLng(),start=[a.lat,a.lng],end=[b.lat,b.lng];
-    const km=distance(start,end)/1000;
-    const series={cdem:[],cdsm:[]};
-    for(let i=0;i<81;i++){
-      const t=i/80,lat=lerp(a.lat,b.lat,t),lng=lerp(a.lng,b.lng,t),[x,y]=latLngToXY(lat,lng,uvic.bounds);
-      for(const source of ['cdem','cdsm'])series[source].push(gridValue(uvic.samples[source],uvic.rows,uvic.cols,x,y));
-    }
-    const valid=Object.values(series).flat().filter(Number.isFinite),min=Math.floor((Math.min(...valid)-5)/10)*10,max=Math.ceil((Math.max(...valid)+5)/10)*10;
-    const X=i=>58+i/80*587,Y=v=>280-(v-min)/(max-min)*230;
-    const path=values=>values.map((v,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(v).toFixed(1)).join(' ');
-    const selected=$('demSurface').value;
-    $('profileChart').innerHTML=`<line x1="58" y1="280" x2="646" y2="280" stroke="#668176"/><line x1="58" y1="45" x2="58" y2="280" stroke="#668176"/>${[0,.25,.5,.75,1].map(t=>`<line x1="58" x2="646" y1="${Y(lerp(min,max,t))}" y2="${Y(lerp(min,max,t))}" stroke="#dde7dc"/><text x="47" y="${Y(lerp(min,max,t))+4}" text-anchor="end" fill="#64796d" font-size="12">${Math.round(lerp(min,max,t))}</text>`).join('')}<path d="${path(series.cdem)}" fill="none" stroke="#0b7a71" stroke-width="${selected==='cdem'?4:3}"/><path d="${path(series.cdsm)}" fill="none" stroke="#d27337" stroke-width="${selected==='cdsm'?4:3}"/><text x="58" y="307" fill="#456659" font-size="13">A · 0 km</text><text x="646" y="307" text-anchor="end" fill="#456659" font-size="13">B · ${km.toFixed(2)} km</text><rect x="58" y="45" width="588" height="235" fill="transparent" id="profileHover"/>`;
-    $('profileReadout').textContent=`Transect ${km.toFixed(2)} km · CDEM ${series.cdem[0].toFixed(1)} → ${series.cdem[80].toFixed(1)} m · CDSM ${series.cdsm[0].toFixed(1)} → ${series.cdsm[80].toFixed(1)} m`;
-    $('profileHover').addEventListener('pointermove',event=>{const rect=$('profileChart').getBoundingClientRect();const px=(event.clientX-rect.left)/rect.width*680;const i=Math.round(clamp((px-58)/588,0,1)*80);$('profileReadout').textContent=`${(km*i/80).toFixed(2)} km from A · CDEM ${series.cdem[i].toFixed(1)} m · CDSM ${series.cdsm[i].toFixed(1)} m · difference ${(series.cdsm[i]-series.cdem[i]).toFixed(1)} m`;});
-  }
-  function renderUvicOverlay(){
-    if(!uvicMap)return;
-    if(uvicOverlay)uvicMap.removeLayer(uvicOverlay);
-    const [s,w,n,e]=uvic.bounds;
-    uvicOverlay=L.imageOverlay(mapImage($('demSurface').value),[[s,w],[n,e]],{opacity:.78,interactive:false}).addTo(uvicMap);
-    uvicOverlay.bringToFront();
-    transect?.bringToFront();aMarker?.setZIndexOffset(1000);bMarker?.setZIndexOffset(1000);
-    renderProfile();
-  }
-  function initUvic(){
-    const [s,w,n,e]=uvic.bounds;
-    uvicMap=L.map('uvicMap',{minZoom:13,maxZoom:18,scrollWheelZoom:false}).fitBounds([[s,w],[n,e]]);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(uvicMap);
-    const icon=letter=>L.divIcon({className:'transect-marker',html:`<span>${letter}</span>`,iconSize:[28,28],iconAnchor:[14,14]});
-    aMarker=L.marker(xyToLatLng(.2,.5,uvic.bounds),{draggable:true,icon:icon('A')}).addTo(uvicMap);
-    bMarker=L.marker(xyToLatLng(.8,.45,uvic.bounds),{draggable:true,icon:icon('B')}).addTo(uvicMap);
-    transect=L.polyline([aMarker.getLatLng(),bMarker.getLatLng()],{color:'#152f32',weight:3,dashArray:'9 6'}).addTo(uvicMap);
-    const update=()=>{transect.setLatLngs([aMarker.getLatLng(),bMarker.getLatLng()]);renderProfile();};
-    for(const marker of [aMarker,bMarker])marker.on('drag',()=>{const pos=marker.getLatLng();marker.setLatLng([clamp(pos.lat,s,n),clamp(pos.lng,w,e)]);update();});
-    uvicMap.on('click',event=>{const marker=endpoint==='A'?aMarker:bMarker;marker.setLatLng([clamp(event.latlng.lat,s,n),clamp(event.latlng.lng,w,e)]);endpoint=endpoint==='A'?'B':'A';update();});
-    $('demSurface').addEventListener('change',renderUvicOverlay);
-    renderUvicOverlay();
-  }
-
-  const sookeValue=(x,y)=>gridValue(sooke.elevation_m,sooke.rows,sooke.cols,x,y);
-  function drawLake(ctx,w,h){
-    ctx.fillStyle='rgba(68,151,177,.88)';
-    for(let r=0;r<sooke.rows;r++)for(let c=0;c<sooke.cols;c++)if(sooke.lake[r*sooke.cols+c])ctx.fillRect(c*w/sooke.cols,r*h/sooke.rows,w/sooke.cols+1,h/sooke.rows+1);
-    ctx.strokeStyle='#317d99';ctx.lineWidth=1.4;
-    for(const ring of sooke.shoreline){ctx.beginPath();ring.forEach(([lon,lat],i)=>{const x=(lon-sooke.bounds[0])/(sooke.bounds[2]-sooke.bounds[0])*w,y=(sooke.bounds[3]-lat)/(sooke.bounds[3]-sooke.bounds[1])*h;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();}
+    ctx.restore();
   }
   function circumcircle(a,b,c){
     const d=2*(a.x*(b.y-c.y)+b.x*(c.y-a.y)+c.x*(a.y-b.y));if(Math.abs(d)<1e-10)return null;
@@ -118,34 +64,58 @@
     }
     return triangles.filter(triangle=>triangle.every(index=>index<limit));
   }
-  function tinPoints(count,shore){
+  function tinPoints(count,guided) {
+    if (guided) {
+      const rows=Math.max(5,Math.round(count/8)),points=[];
+      for(let r=0;r<rows;r++){
+        const y=r/(rows-1),top=cliffTop(y),toe=cliffToe(y);
+        for(const [column,x] of [0,top-.23,top-.10,top,toe,toe+.10,toe+.23,1].entries())
+          points.push({x,y,z:elevation(x,y),breakline:column===3||column===4});
+      }
+      const triangles=[];
+      for(let r=0;r<rows-1;r++)for(let c=0;c<7;c++){
+        const a=r*8+c,b=a+1,d=a+8,e=d+1;
+        triangles.push([a,b,d],[b,e,d]);
+      }
+      return {points,triangles};
+    }
     let seed=2166136261;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
     const points=[{x:0,y:0},{x:1,y:0},{x:0,y:1},{x:1,y:1}];
-    for(let i=0;i<count-4;i++){const x=.01+.98*rand(),y=.01+.98*rand();points.push({x,y});}
-    if(shore){
-      const main=sooke.shoreline.reduce((best,ring)=>ring.length>best.length?ring:best,[]);
-      for(let i=0;i<30;i++){const [lon,lat]=main[Math.floor(i*main.length/30)];const x=(lon-sooke.bounds[0])/(sooke.bounds[2]-sooke.bounds[0]),y=(sooke.bounds[3]-lat)/(sooke.bounds[3]-sooke.bounds[1]);if(x>0&&x<1&&y>0&&y<1)points.push({x,y,shore:true});}
-    }
-    return points.map(point=>({...point,z:sookeValue(point.x,point.y)}));
+    for(let i=0;i<count-4;i++)points.push({x:.01+.98*rand(),y:.01+.98*rand()});
+    for(const point of points)point.z=elevation(point.x,point.y);
+    return {points,triangles:triangulate(points)};
   }
   function renderTin(){
-    if(!sooke)return;
     const raster=$('rasterCanvas'),tin=$('tinCanvas'),a=raster.getContext('2d'),b=tin.getContext('2d'),w=550,h=550;
-    const values=sooke.elevation_m.filter(Number.isFinite),min=Math.min(...values),max=Math.max(...values);
+    const cells=21,min=45,max=225;
     a.clearRect(0,0,w,h);b.clearRect(0,0,w,h);
-    for(let r=0;r<sooke.rows;r++)for(let c=0;c<sooke.cols;c++){const value=sooke.elevation_m[r*sooke.cols+c];a.fillStyle=colour(value,min,max);a.fillRect(c*w/sooke.cols,r*h/sooke.rows,w/sooke.cols+1,h/sooke.rows+1);}
-    a.strokeStyle='#ffffff55';a.lineWidth=.7;for(let c=0;c<=sooke.cols;c++){a.beginPath();a.moveTo(c*w/sooke.cols,0);a.lineTo(c*w/sooke.cols,h);a.stroke();}for(let r=0;r<=sooke.rows;r++){a.beginPath();a.moveTo(0,r*h/sooke.rows);a.lineTo(w,r*h/sooke.rows);a.stroke();}drawLake(a,w,h);
-    const count=Number($('tinCount').value),points=tinPoints(count,$('tinShore').checked),triangles=triangulate(points);
-    $('tinCountLabel').textContent=String(count);$('tinTriangleCount').textContent=`${triangles.length} triangles`;
+    for(let r=0;r<cells;r++)for(let c=0;c<cells;c++){
+      a.fillStyle=colour(elevation((c+.5)/cells,(r+.5)/cells),min,max);
+      a.fillRect(c*w/cells,r*h/cells,w/cells+1,h/cells+1);
+    }
+    a.strokeStyle='#ffffff66';a.lineWidth=.8;
+    for(let i=0;i<=cells;i++){
+      a.beginPath();a.moveTo(i*w/cells,0);a.lineTo(i*w/cells,h);a.stroke();
+      a.beginPath();a.moveTo(0,i*h/cells);a.lineTo(w,i*h/cells);a.stroke();
+    }
+    drawBreaklines(a,w,h,false);
+    const count=Number($('tinCount').value),guided=$('tinShore').checked,{points,triangles}=tinPoints(count,guided);
+    $('tinCountLabel').textContent=String(points.length);
+    $('tinTriangleCount').textContent=`${triangles.length} triangles`;
     b.fillStyle='#e8ece1';b.fillRect(0,0,w,h);
-    for(const triangle of triangles){const p=triangle.map(i=>points[i]);b.beginPath();b.moveTo(p[0].x*w,p[0].y*h);for(let i=1;i<3;i++)b.lineTo(p[i].x*w,p[i].y*h);b.closePath();b.fillStyle=colour(p.reduce((sum,v)=>sum+v.z,0)/3,min,max);b.fill();if($('tinEdges').checked){b.strokeStyle='#284e5055';b.lineWidth=.7;b.stroke();}}
-    drawLake(b,w,h);
-    if($('tinShore').checked){b.fillStyle='#e5f5e9';b.strokeStyle='#153c38';for(const p of points.filter(p=>p.shore)){b.beginPath();b.arc(p.x*w,p.y*h,2.6,0,Math.PI*2);b.fill();b.stroke();}}
+    for(const triangle of triangles){
+      const p=triangle.map(i=>points[i]);b.beginPath();b.moveTo(p[0].x*w,p[0].y*h);
+      for(let i=1;i<3;i++)b.lineTo(p[i].x*w,p[i].y*h);b.closePath();
+      b.fillStyle=colour(p.reduce((sum,v)=>sum+v.z,0)/3,min,max);b.fill();
+      if($('tinEdges').checked){b.strokeStyle='#284e5077';b.lineWidth=.7;b.stroke();}
+    }
+    drawBreaklines(b,w,h,guided);
+    if(guided){b.fillStyle='#fff';b.strokeStyle='#173a39';for(const p of points.filter(p=>p.breakline)){
+      b.beginPath();b.arc(p.x*w,p.y*h,2.4,0,Math.PI*2);b.fill();b.stroke();
+    }}
   }
   for(const id of ['tinCount','tinShore','tinEdges'])$(id).addEventListener('input',renderTin);
-  Promise.all([fetch('uvic-dem-sources.json').then(r=>r.json()),fetch('sooke-fire-grid.json').then(r=>r.json())])
-    .then(([u,s])=>{uvic=u;sooke=s;initUvic();renderTin();})
-    .catch(error=>{$('profileReadout').textContent='Elevation data could not load. Please reload the page.';console.error(error);});
+  renderTin();
 
   async function request(path,method='GET',body,code=''){
     const response=await fetch(API+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(code?{Authorization:'Bearer '+code}:{})},body:body?JSON.stringify(body):undefined});

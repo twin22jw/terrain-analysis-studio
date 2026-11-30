@@ -73,6 +73,18 @@
             depth: depth * cosP + z * sinP, z: point[2]};
   }
 
+  function setZoom(value, canvas, focusX, focusY) {
+    const next = clamp(Math.round(value * 10) / 10, .7, 6);
+    if(next === zoom) return;
+    const ratio = next / zoom;
+    panX += (1 - ratio) * (focusX - canvas.width / 2 - panX);
+    panY += (1 - ratio) * (focusY - canvas.height / 2 - 35 - panY);
+    zoom = next;
+    $('cloudZoom').value = String(zoom);
+    $('cloudZoomLabel').textContent = zoom.toFixed(1) + '×';
+    schedule();
+  }
+
   function draw(canvas, points, gridPoints) {
     const ctx = canvas.getContext('2d'), width = canvas.width, height = canvas.height;
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
@@ -146,9 +158,13 @@
     $('cloudDensityLabel').textContent = event.target.value + '%'; schedule();
   });
   $('cloudZoom').addEventListener('input', event => {
-    zoom = Number(event.target.value);
-    $('cloudZoomLabel').textContent = zoom.toFixed(1) + '×'; schedule();
+    setZoom(Number(event.target.value), canvases[0], canvases[0].width / 2, canvases[0].height / 2 + 35);
   });
+  document.querySelectorAll('[data-cloud-zoom]').forEach(button => button.addEventListener('click', () => {
+    const canvas = button.closest('figure').querySelector('canvas');
+    const step = button.dataset.cloudZoom === 'in' ? .5 : -.5;
+    setZoom(zoom + step, canvas, canvas.width / 2, canvas.height / 2 + 35);
+  }));
   $('cloudReset').addEventListener('click', () => {
     yaw = -.75; pitch = .62; zoom = 1; panX=0;panY=0;
     $('cloudZoom').value = 1; $('cloudZoomLabel').textContent = '1.0×'; schedule();
@@ -160,6 +176,14 @@
     for(const canvas of canvases)canvas.classList.toggle('pan-mode',panMode);
   });
   for(const canvas of canvases) {
+    canvas.addEventListener('wheel', event => {
+      if(!data) return;
+      event.preventDefault();
+      const rect=canvas.getBoundingClientRect();
+      const x=(event.clientX-rect.left)*canvas.width/rect.width;
+      const y=(event.clientY-rect.top)*canvas.height/rect.height;
+      setZoom(zoom*(event.deltaY<0?1.25:.8),canvas,x,y);
+    },{passive:false});
     let last = null, origin = null, moved = false;
     canvas.addEventListener('pointerdown', event => {last = [event.clientX,event.clientY];origin = last;moved = false;canvas.setPointerCapture(event.pointerId);});
     canvas.addEventListener('pointermove', event => {

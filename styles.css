@@ -14,6 +14,13 @@
 .tin-benefits p{margin:0;padding:.85rem 1rem;border-left:4px solid #85a87a;background:#f0f5ed;color:#315c4d;font-size:1.02rem;font-weight:600;line-height:1.45}
 @media(max-width:850px){.tin-benefits{grid-template-columns:1fr}.tin-3d-heading .secondary{margin-top:1rem}}
 .cloud-controls{display:flex;align-items:center;flex-wrap:wrap;gap:1rem 1.6rem;padding:1rem 1.2rem;background:#eaf3e9;border:1px solid #d2e2d2;border-radius:8px;margin:1.3rem 0 .75rem}
+.cloud-map-card{display:grid;grid-template-columns:minmax(240px,.65fr) minmax(0,1.35fr);gap:1.2rem;align-items:stretch;margin:1.2rem 0;background:#fff;border:1px solid #d7e4d9;border-radius:9px;overflow:hidden;box-shadow:0 9px 24px #183e390b}
+.cloud-map-card>div:first-child{padding:1.25rem}
+.cloud-map-card h3{font:700 1.45rem Fraunces,serif;color:#214943;margin:0 0 .6rem}
+.cloud-map-card p{color:#526c5f;line-height:1.5;font-size:.92rem;margin:.3rem 0 1rem}
+.cloud-map-card a{font-weight:700;font-size:.86rem}
+#cloudMap{height:350px;min-width:0;background:#dce8dd}
+#cloudMap .leaflet-control-attribution{font-size:11px}
 .cloud-controls fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center}
 .cloud-controls legend{font-size:.83rem;font-weight:800;color:#315a4c;margin-bottom:.4rem}
 .cloud-controls label{font-size:.88rem;font-weight:700;color:#315a4c}
@@ -31,6 +38,7 @@
 .cloud-grid figcaption span{font-size:.8rem;color:#567365;align-self:center}
 .cloud-grid canvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
 .cloud-grid canvas:active{cursor:grabbing}
+.cloud-grid canvas.pan-mode{cursor:move}
 .cloud-grid canvas:focus-visible{outline:3px solid #f0bd59;outline-offset:-3px}
 .cloud-grid figure p{margin:0;padding:.7rem 1rem;color:#4c6a5c;font-size:.84rem}
 .cloud-legend{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem 1.1rem;padding:.8rem 0;color:#355c50;font-size:.83rem}
@@ -44,3 +52,4 @@
 .cloud-explain h3{font:700 1.15rem Fraunces,serif;color:#214943;margin:0 0 .4rem}
 .cloud-explain p{color:#536d5f;line-height:1.5;margin:0;font-size:.89rem}
 @media(max-width:850px){.cloud-grid,.cloud-explain{grid-template-columns:1fr}.cloud-legend p{margin-left:0;width:100%}}
+@media(max-width:850px){.cloud-map-card{grid-template-columns:1fr}#cloudMap{height:310px}}

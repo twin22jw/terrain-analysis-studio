@@ -3,7 +3,7 @@
 GEOG 328 teaching activities at [twin22jw.github.io/terrain-analysis-studio](https://twin22jw.github.io/terrain-analysis-studio/).
 
 - **Raster vs. TIN:** Rotate synchronized 3D DEM-grid, TIN-wireframe, and TIN-surface views of an invented mountain landscape. Adjust TIN vertex count and compare uniform with terrain-adaptive vertex placement. The surface is illustrative, not surveyed terrain or LiDAR data.
-- **UVic DTM & DSM:** Explore synchronized 3D samples of actual ground-classified and first-return LiDAR points from a 900 m × 900 m campus-area crop. Toggle to simplified 5 m DTM and DSM point surfaces derived from the same survey. This is a classroom subset, not an official terrain product.
+- **UVic DTM & DSM:** Locate the 900 m × 900 m campus-area crop on an interactive OpenStreetMap road map, then explore synchronized 3D samples of actual ground-classified and first-return LiDAR points. Zoom and pan the 3D views, select a location to compare heights, or toggle to simplified 5 m DTM and DSM point surfaces. This is a classroom subset, not an official terrain product.
 - **Real-world examples:** Groups compare raster and TIN and share published DTM, DSM, and CHM examples with source links, representative images where available, and data or sensor information. The instructor view updates while groups work.
 
 The classroom API is hosted separately. The `GEOG328_instructor` group name opens the instructor overview and is not an authentication secret.

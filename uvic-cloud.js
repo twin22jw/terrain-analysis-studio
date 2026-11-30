@@ -7,6 +7,8 @@
   let panX = 0, panY = 0, panMode = false, map = null, mapPoint = null;
   let buildings = [], cornett = null, cornettIndex = null, selectedLandmark = '';
   let rawTypes = [], gridTypes = [];
+  let terrainLayers = null;
+  const rasterImages = {};
   const corners = {
     sw: [48.45885336801622, -123.31760613910292],
     se: [48.45888631775186, -123.30543290316926],
@@ -72,7 +74,8 @@
     if(!data)return;
     selectedIndex=index;selectedLandmark=landmark;
     const terrain=data.dtm[index],surface=data.dsm[index];
-    $('cloudInspect').textContent=`${landmark?landmark+' · ':''}Selected UTM ${Math.round(data.grid.xmin+terrain[0])} E, ${Math.round(data.grid.ymin+terrain[1])} N · DTM ${terrain[2].toFixed(1)} m · DSM ${surface[2].toFixed(1)} m · surface above ground ${(surface[2]-terrain[2]).toFixed(1)} m`;
+    const slope=terrainLayers.slope[index],aspect=terrainLayers.aspect[index];
+    $('cloudInspect').textContent=`${landmark?landmark+' · ':''}Selected UTM ${Math.round(data.grid.xmin+terrain[0])} E, ${Math.round(data.grid.ymin+terrain[1])} N · DTM ${terrain[2].toFixed(1)} m · DSM ${surface[2].toFixed(1)} m · slope ${slope.toFixed(1)}° · downslope aspect ${slope<.5?'flat':Math.round(aspect)+'°'}`;
     if(map){
       const latlng=coordinate(terrain[0],terrain[1]);
       if(!mapPoint)mapPoint=L.circleMarker(latlng,{radius:7,color:'#fff',weight:2,fillColor:'#d74f1e',fillOpacity:1}).addTo(map);
@@ -140,6 +143,66 @@
     const at = t * 3, i = Math.min(2, Math.floor(at)), f = at - i;
     return `rgb(${stops[i].map((v, k) => Math.round(v + (stops[i + 1][k] - v) * f)).join(',')})`;
   }
+
+  function makeTerrainLayers(){
+    const size=data.grid.size,heights=data.dtm.map(point=>point[2]);
+    const slope=new Float32Array(heights.length),aspect=new Float32Array(heights.length),hillshade=new Uint8Array(heights.length);
+    const at=(col,row)=>heights[clamp(row,0,size-1)*size+clamp(col,0,size-1)];
+    const sunX=-.5,sunY=.5,sunZ=Math.SQRT1_2;
+    for(let row=0;row<size;row++)for(let col=0;col<size;col++){
+      const i=row*size+col;
+      const dx=(at(col+1,row)-at(col-1,row))/((col===0||col===size-1)?5:10);
+      const dy=(at(col,row+1)-at(col,row-1))/((row===0||row===size-1)?5:10);
+      const magnitude=Math.hypot(dx,dy);
+      slope[i]=Math.atan(magnitude)*180/Math.PI;
+      aspect[i]=magnitude<.0087?NaN:(Math.atan2(-dx,-dy)*180/Math.PI+360)%360;
+      hillshade[i]=Math.round(255*clamp((-dx*sunX-dy*sunY+sunZ)/Math.sqrt(1+dx*dx+dy*dy),0,1));
+    }
+    terrainLayers={heights,slope,aspect,hillshade,min:Math.min(...heights),max:Math.max(...heights)};
+  }
+
+  function ramp(value,stops){
+    const at=clamp(value,0,1)*(stops.length-1),i=Math.min(stops.length-2,Math.floor(at)),t=at-i;
+    return stops[i].map((channel,k)=>Math.round(channel+(stops[i+1][k]-channel)*t));
+  }
+  function rasterColour(mode,index){
+    const {heights,slope,aspect,hillshade,min,max}=terrainLayers;
+    if(mode==='dem')return ramp((heights[index]-min)/(max-min),[[37,105,91],[126,172,112],[226,204,139],[158,98,68]]);
+    if(mode==='hillshade'){const shade=hillshade[index];return [shade,shade,shade];}
+    if(mode==='slope')return ramp(slope[index]/30,[[245,248,228],[178,213,142],[225,158,86],[163,67,52]]);
+    if(!Number.isFinite(aspect[index]))return [205,210,205];
+    const hue=aspect[index]/60,sector=Math.floor(hue),fraction=hue-sector;
+    const colours=[[49,128,189],[87,175,147],[198,194,90],[222,132,76],[168,100,166],[94,101,174],[49,128,189]];
+    return colours[sector].map((channel,k)=>Math.round(channel+(colours[sector+1][k]-channel)*fraction));
+  }
+  function drawRaster(mode){
+    const canvas=$('cloudRaster'),ctx=canvas.getContext('2d'),size=data.grid.size;
+    if(!rasterImages[mode]){
+      const small=document.createElement('canvas');small.width=size;small.height=size;
+      const image=small.getContext('2d').createImageData(size,size);
+      for(let row=0;row<size;row++)for(let col=0;col<size;col++){
+        const index=row*size+col,offset=((size-1-row)*size+col)*4;
+        const colour=rasterColour(mode,index);
+        image.data.set([...colour,255],offset);
+      }
+      small.getContext('2d').putImageData(image,0,0);rasterImages[mode]=small;
+    }
+    ctx.imageSmoothingEnabled=false;ctx.drawImage(rasterImages[mode],0,0,canvas.width,canvas.height);
+    if(selectedIndex!==null){
+      const col=selectedIndex%size,row=Math.floor(selectedIndex/size);
+      const x=(col+.5)*canvas.width/size,y=(size-row-.5)*canvas.height/size;
+      ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();
+      ctx.strokeStyle='#173a39';ctx.lineWidth=3;ctx.stroke();
+    }
+    ctx.fillStyle='#173a39';ctx.fillRect(canvas.width-58,12,46,35);
+    ctx.fillStyle='#fff';ctx.font='700 17px DM Sans, sans-serif';ctx.fillText('N ↑',canvas.width-52,36);
+  }
+  const rasterDetails={
+    dem:['Raster LiDAR-derived DEM','Bare-earth elevations from class-2 ground returns, averaged into 5 m cells. Empty cells use the nearest observed ground cell. This is a teaching DEM, not the full-resolution LiDAR survey.','Low','High','linear-gradient(90deg,#25695b,#7eac70,#e2cc8b,#9e6244)'],
+    hillshade:['Hillshade','Shaded relief calculated from the 5 m DEM. Light comes from the northwest (315°) at 45° above the horizon; brightness depends on the direction and steepness of each cell.','Dark','Bright','linear-gradient(90deg,#111,#fff)'],
+    slope:['Slope','Terrain steepness in degrees, calculated from east–west and north–south elevation change in the 5 m DEM.','Gentle','Steep','linear-gradient(90deg,#f5f8e4,#b2d58e,#e19e56,#a34334)'],
+    aspect:['Aspect','Direction of steepest downhill descent, measured clockwise from north. Flat cells are grey.','N · E','S · W','linear-gradient(90deg,#3180bd,#57af93,#c6c25a,#de844c,#a864a6,#3180bd)']
+  };
 
   function project(point, cosY, sinY, cosP, sinP, scale, width, height) {
     const x = point[0] - 450, y = point[1] - 450, z = (point[2] - 37) * 4;
@@ -219,6 +282,22 @@
     scheduled = false;
     if(!data || $('cloudPanel').hidden) return;
     const mode = document.querySelector('input[name="cloudMode"]:checked').value;
+    const raster=mode in rasterDetails;
+    $('cloud3dViews').hidden=raster;
+    $('cloud3dControls').hidden=raster;
+    $('cloud3dLegend').hidden=raster;
+    $('cloud3dMethod').hidden=raster;
+    $('cloudRasterPanel').hidden=!raster;
+    if(raster){
+      const [title,description,low,high,gradient]=rasterDetails[mode];
+      $('cloudRasterTitle').textContent=title;
+      $('cloudRasterDescription').textContent=description;
+      $('cloudRasterLegend').replaceChildren();
+      const left=document.createElement('span'),bar=document.createElement('i'),right=document.createElement('span');
+      left.textContent=low;bar.style.background=gradient;right.textContent=high;
+      $('cloudRasterLegend').append(left,bar,right);
+      drawRaster(mode);return;
+    }
     const ground = mode === 'raw' ? data.raw_ground : data.dtm;
     const surface = mode === 'raw' ? data.raw_first : data.dsm;
     draw(canvases[0], ground, data.dtm);
@@ -247,6 +326,7 @@
         return feature;
       });
       cornett=buildings.find(feature=>feature.properties.name==='Cornett Building');
+      makeTerrainLayers();
       prepareTypes();
       initMap();
       const s = data.source, grid = data.grid;
@@ -261,6 +341,22 @@
   $('cloudTab').addEventListener('click', load);
   if(!$('cloudPanel').hidden) load();
   document.querySelectorAll('input[name="cloudMode"]').forEach(input => input.addEventListener('change', schedule));
+  $('cloudRaster').addEventListener('click',event=>{
+    if(!data)return;
+    const rect=event.target.getBoundingClientRect(),size=data.grid.size;
+    const col=clamp(Math.floor((event.clientX-rect.left)/rect.width*size),0,size-1);
+    const row=clamp(size-1-Math.floor((event.clientY-rect.top)/rect.height*size),0,size-1);
+    selectIndex(row*size+col);
+  });
+  $('cloudRaster').addEventListener('keydown',event=>{
+    const offsets={ArrowLeft:-1,ArrowRight:1,ArrowUp:data?.grid.size,ArrowDown:-data?.grid.size};
+    if(!data||!(event.key in offsets))return;
+    event.preventDefault();
+    const size=data.grid.size,index=selectedIndex??Math.floor(size*size/2),col=index%size,row=Math.floor(index/size);
+    const nextCol=clamp(col+(event.key==='ArrowLeft'?-1:event.key==='ArrowRight'?1:0),0,size-1);
+    const nextRow=clamp(row+(event.key==='ArrowUp'?1:event.key==='ArrowDown'?-1:0),0,size-1);
+    selectIndex(nextRow*size+nextCol);
+  });
   document.querySelectorAll('[data-cloud-type]').forEach(input=>input.addEventListener('change',schedule));
   $('locateCornett').addEventListener('click',locateCornett);
   $('cloudDensity').addEventListener('input', event => {

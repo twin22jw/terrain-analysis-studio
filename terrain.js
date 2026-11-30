@@ -4,7 +4,7 @@
   const sessionKey = 'geog328-terrain-group-v1';
   const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
   const tabs = ['tin','cloud','examples'];
-  let auth = null, snapshot = null, pollTimer = null, pendingImageData = '';
+  let auth = null, snapshot = null, pollTimer = null, pendingImageData = '', goldstreamMap = null;
   const panel = name => $(name + 'Panel');
   function activate(name) {
     for (const tab of tabs) {
@@ -14,6 +14,7 @@
       $(tab + 'Tab').setAttribute('aria-selected', String(active));
     }
     history.replaceState(null, '', location.pathname + '?activity=' + name);
+    if(name==='tin'&&goldstreamMap)requestAnimationFrame(()=>goldstreamMap.invalidateSize());
     window.scrollTo({top:0,behavior:'smooth'});
   }
   for (const tab of tabs) $(tab + 'Tab').addEventListener('click', () => activate(tab));
@@ -29,12 +30,13 @@
     const rgb=ramp[i].map((v,k)=>Math.round(lerp(v,ramp[i+1][k],f)));
     return `rgba(${rgb.join(',')},${alpha})`;
   }
-  // Invented mountain landscape with several peaks, ridges, and broad lowlands.
+  let terrainData=null,dem3dMesh=null,gridSize=31;
   function elevation(x,y) {
-    const peak=(cx,cy,sx,sy,height)=>height*Math.exp(-(((x-cx)/sx)**2+((y-cy)/sy)**2)/2);
-    return 48 + peak(.30,.34,.14,.15,131) + peak(.61,.58,.15,.12,113)
-      + peak(.72,.25,.10,.11,69) + peak(.45,.43,.27,.065,25)
-      - peak(.49,.72,.12,.10,12);
+    if(!terrainData)return 0;
+    const size=terrainData.size-1,gx=clamp(x,0,1)*size,gy=clamp(y,0,1)*size;
+    const c=Math.min(size-1,Math.floor(gx)),r=Math.min(size-1,Math.floor(gy)),fx=gx-c,fy=gy-r;
+    const h=terrainData.heights;
+    return lerp(lerp(h[r][c],h[r][c+1],fx),lerp(h[r+1][c],h[r+1][c+1],fx),fy);
   }
   function circumcircle(a,b,c){
     const d=2*(a.x*(b.y-c.y)+b.x*(c.y-a.y)+c.x*(a.y-b.y));if(Math.abs(d)<1e-10)return null;
@@ -62,7 +64,7 @@
       if(adaptive){
         const h=.012,dx=(elevation(clamp(x+h,0,1),y)-elevation(clamp(x-h,0,1),y))/(2*h);
         const dy=(elevation(x,clamp(y+h,0,1))-elevation(x,clamp(y-h,0,1)))/(2*h);
-        const chance=.13+.87*clamp(Math.hypot(dx,dy)/380,0,1);
+        const chance=.10+.90*clamp(Math.hypot(dx,dy)/1400,0,1);
         if(rand()>chance)continue;
       }
       points.push({x,y});
@@ -70,8 +72,8 @@
     for(const point of points)point.z=elevation(point.x,point.y);
     return {points,triangles:triangulate(points)};
   }
-  const dem3dMesh=(()=>{
-    const size=21,points=[],triangles=[];
+  function buildDemMesh(size){
+    const points=[],triangles=[];
     for(let r=0;r<size;r++)for(let c=0;c<size;c++){
       const x=(c+.5)/size,y=(r+.5)/size;
       points.push({x,y,z:elevation(x,y)});
@@ -81,7 +83,7 @@
       triangles.push([a,b,d],[b,e,d]);
     }
     return {points,triangles,gridSize:size};
-  })();
+  }
   let currentMesh=null,viewYaw=-.78,viewPitch=.62;
   function drawMesh3d(canvas,mesh,mode) {
     if(!mesh)return;
@@ -89,9 +91,9 @@
     const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
     const {points,triangles,gridSize}=mesh;
     const cosY=Math.cos(viewYaw),sinY=Math.sin(viewYaw),cosP=Math.cos(viewPitch),sinP=Math.sin(viewPitch);
-    const world=p=>({x:p.x-.5,y:p.y-.5,z:(p.z-45)/180*.72});
+    const world=p=>({x:p.x-.5,y:p.y-.5,z:(p.z-terrainData.min)/(terrainData.max-terrainData.min)*.72});
     const transform=p=>{const q=world(p),u=q.x*cosY-q.y*sinY,d=q.x*sinY+q.y*cosY;return {u,v:d*sinP-q.z*cosP,depth:d*cosP+q.z*sinP};};
-    const corners=[{x:0,y:0,z:45},{x:1,y:0,z:45},{x:1,y:1,z:45},{x:0,y:1,z:45}];
+    const corners=[{x:0,y:0,z:terrainData.min},{x:1,y:0,z:terrainData.min},{x:1,y:1,z:terrainData.min},{x:0,y:1,z:terrainData.min}];
     const transformed=[...points,...corners].map(transform);
     const us=transformed.map(p=>p.u),vs=transformed.map(p=>p.v);
     const midU=(Math.min(...us)+Math.max(...us))/2,midV=(Math.min(...vs)+Math.max(...vs))/2;
@@ -113,7 +115,7 @@
       if(nz<0){nx=-nx;ny=-ny;nz=-nz;}
       const norm=Math.hypot(nx,ny,nz)||1,light=clamp(.72+.25*(-.45*nx-.35*ny+.8*nz)/norm,.42,.98);
       const mean=triangle.reduce((sum,i)=>sum+points[i].z,0)/3;
-      ctx.fillStyle=colour(mean,45,225);ctx.fill();
+      ctx.fillStyle=colour(mean,terrainData.min,terrainData.max);ctx.fill();
       ctx.fillStyle=`rgba(19,36,38,${((1-light)*.48).toFixed(3)})`;ctx.fill();
       if(!regular&&$('tinEdges').checked){ctx.strokeStyle='#183b3c66';ctx.lineWidth=.9;ctx.stroke();}
     }
@@ -136,7 +138,7 @@
       ctx.strokeStyle=wireframe?'#947da4aa':'#667e73aa';ctx.lineWidth=1;ctx.stroke();
     }
   }
-  function renderTin3d(){drawMesh3d($('demSurface3d'),dem3dMesh,'dem');drawMesh3d($('tinWire3d'),currentMesh,'wire');drawMesh3d($('tinSurface3d'),currentMesh,'surface');}
+  function renderTin3d(){if(!terrainData||!currentMesh)return;drawMesh3d($('demSurface3d'),dem3dMesh,'dem');drawMesh3d($('tinWire3d'),currentMesh,'wire');drawMesh3d($('tinSurface3d'),currentMesh,'surface');}
   for(const canvas of [$('demSurface3d'),$('tinWire3d'),$('tinSurface3d')]){
     let last=null;
     canvas.addEventListener('pointerdown',event=>{last={x:event.clientX,y:event.clientY};canvas.setPointerCapture(event.pointerId);});
@@ -145,9 +147,57 @@
     canvas.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;event.preventDefault();viewYaw+=(event.key==='ArrowLeft'?-1:event.key==='ArrowRight'?1:0)*.12;viewPitch=clamp(viewPitch+(event.key==='ArrowUp'?-1:event.key==='ArrowDown'?1:0)*.08,.18,1.35);renderTin3d();});
   }
   $('reset3d').addEventListener('click',()=>{viewYaw=-.78;viewPitch=.62;renderTin3d();});
+  function initGoldstreamMap(){
+    if(!window.L||goldstreamMap)return;
+    const corners=[[48.485406,-123.552166],[48.485502,-123.531867],[48.472008,-123.531726],[48.471912,-123.552019]];
+    goldstreamMap=L.map('goldstreamMap',{scrollWheelZoom:false}).setView([48.4787,-123.542],14);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(goldstreamMap);
+    L.polygon(corners,{color:'#d25220',weight:3,fillColor:'#e88745',fillOpacity:.12}).addTo(goldstreamMap).bindPopup('1.5 × 1.5 km LiDAR-derived DEM crop');
+    L.circleMarker([48.4827911,-123.5382869],{radius:6,color:'#173a39',fillColor:'#fff',fillOpacity:1}).addTo(goldstreamMap).bindPopup('Mount Finlayson summit');
+    L.circleMarker([48.4770313,-123.5430354],{radius:6,color:'#173a39',fillColor:'#fff',fillOpacity:1}).addTo(goldstreamMap).bindPopup('Goldstream Provincial Park');
+    goldstreamMap.fitBounds(L.latLngBounds(corners),{padding:[14,14]});
+    if($('tinPanel').hidden)requestAnimationFrame(()=>goldstreamMap.invalidateSize());
+  }
+  function rasterHeight(x,y,cells){
+    const gx=clamp(x*cells-.5,0,cells-1),gy=clamp(y*cells-.5,0,cells-1);
+    const c=Math.min(cells-2,Math.floor(gx)),r=Math.min(cells-2,Math.floor(gy)),fx=gx-c,fy=gy-r;
+    const sample=(row,col)=>elevation((col+.5)/cells,(row+.5)/cells);
+    return lerp(lerp(sample(r,c),sample(r,c+1),fx),lerp(sample(r+1,c),sample(r+1,c+1),fx),fy);
+  }
+  function tinHeight(x,y,points,triangles){
+    for(const [i,j,k] of triangles){
+      const a=points[i],b=points[j],c=points[k],den=(b.y-c.y)*(a.x-c.x)+(c.x-b.x)*(a.y-c.y);
+      if(Math.abs(den)<1e-10)continue;
+      const u=((b.y-c.y)*(x-c.x)+(c.x-b.x)*(y-c.y))/den;
+      const v=((c.y-a.y)*(x-c.x)+(a.x-c.x)*(y-c.y))/den;
+      const w=1-u-v;
+      if(u>=-1e-7&&v>=-1e-7&&w>=-1e-7)return u*a.z+v*b.z+w*c.z;
+    }
+    return NaN;
+  }
+  function renderComparison(cells,points,triangles){
+    let rasterError=0,tinError=0,n=0;
+    for(let r=0;r<41;r++)for(let c=0;c<41;c++){
+      const x=(c+.5)/41,y=(r+.5)/41,z=elevation(x,y),zr=rasterHeight(x,y,cells),zt=tinHeight(x,y,points,triangles);
+      if(!Number.isFinite(zt))continue;
+      rasterError+=(zr-z)**2;tinError+=(zt-z)**2;n++;
+    }
+    $('rasterError').textContent=`${Math.sqrt(rasterError/n).toFixed(1)} m`;
+    $('tinError').textContent=`${Math.sqrt(tinError/n).toFixed(1)} m`;
+    const canvas=$('terrainProfile'),ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+    ctx.clearRect(0,0,w,h);ctx.fillStyle='#fbfcfa';ctx.fillRect(0,0,w,h);
+    const left=52,right=w-18,top=15,bottom=h-30;
+    ctx.strokeStyle='#c8d6cb';ctx.lineWidth=1;
+    for(let i=0;i<=4;i++){const yy=top+(bottom-top)*i/4;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();ctx.fillStyle='#58716c';ctx.font='14px sans-serif';ctx.fillText(`${Math.round(terrainData.max*(1-i/4))} m`,4,yy+4);}
+    const lines=[['#173a39',x=>elevation(x,.51)],['#c84b1c',x=>rasterHeight(x,.51,cells)],['#773f90',x=>tinHeight(x,.51,points,triangles)]];
+    for(const [stroke,fn] of lines){ctx.beginPath();ctx.strokeStyle=stroke;ctx.lineWidth=2.5;for(let i=0;i<=180;i++){const x=.01+.98*i/180,z=fn(x),px=left+(right-left)*i/180,py=bottom-clamp(z/terrainData.max,0,1)*(bottom-top);if(Number.isFinite(z))i?ctx.lineTo(px,py):ctx.moveTo(px,py);}ctx.stroke();}
+    ctx.fillStyle='#58716c';ctx.font='14px sans-serif';ctx.fillText('West',left,bottom+21);ctx.fillText('East',right-28,bottom+21);
+  }
   function renderTin(){
+    if(!terrainData)return;
     const raster=$('rasterCanvas'),tin=$('tinCanvas'),a=raster.getContext('2d'),b=tin.getContext('2d'),w=550,h=550;
-    const cells=21,min=45,max=225;
+    const cells=gridSize,min=terrainData.min,max=terrainData.max;
+    dem3dMesh=buildDemMesh(cells);
     a.clearRect(0,0,w,h);b.clearRect(0,0,w,h);
     for(let r=0;r<cells;r++)for(let c=0;c<cells;c++){
       a.fillStyle=colour(elevation((c+.5)/cells,(r+.5)/cells),min,max);
@@ -160,6 +210,7 @@
     }
     const count=Number($('tinCount').value),adaptive=$('tinAdaptive').checked,{points,triangles}=tinPoints(count,adaptive);
     currentMesh={points,triangles};
+    $('rasterCellCount').textContent=`${cells} × ${cells} cells · ${Math.round(1500/cells)} m`;
     $('tinCountLabel').textContent=String(points.length);
     $('tinTriangleCount').textContent=`${triangles.length} triangles`;
     b.fillStyle='#e8ece1';b.fillRect(0,0,w,h);
@@ -171,10 +222,14 @@
     }
     b.fillStyle='#173a39';b.strokeStyle='#fff';b.lineWidth=1;
     for(const point of points){b.beginPath();b.arc(point.x*w,point.y*h,2.8,0,Math.PI*2);b.fill();b.stroke();}
+    renderComparison(cells,points,triangles);
     renderTin3d();
   }
   for(const id of ['tinCount','tinAdaptive','tinEdges'])$(id).addEventListener('input',renderTin);
-  renderTin();
+  $('demResolution').addEventListener('change',event=>{gridSize=Number(event.target.value);renderTin();});
+  fetch('goldstream-dem.json').then(response=>{if(!response.ok)throw Error('Elevation data unavailable');return response.json();}).then(data=>{
+    terrainData=data;renderTin();initGoldstreamMap();$('tinDataStatus').textContent=`2023 LidarBC sample loaded · ${data.min}–${data.max} m elevation`;
+  }).catch(error=>{$('tinDataStatus').textContent=error.message;});
 
   async function request(path,method='GET',body,code=''){
     const response=await fetch(API+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(code?{Authorization:'Bearer '+code}:{})},body:body?JSON.stringify(body):undefined});
@@ -198,6 +253,18 @@
   async function refresh(){if(!auth)return;try{const data=auth.role==='instructor'?await request('/instructor','POST',{groupName:'GEOG328_instructor',password:auth.password}):await request('/group','GET',null,auth.code);if(auth.role==='instructor')renderInstructor(data);else renderStudent(data);status('Connected · updates automatically.');}catch(error){if(auth.role==='instructor'&&/password|configured/i.test(error.message)){leave();status('Instructor access needs a valid password. Sign in again.',true);}else status(error.message,true);}}
   function startPolling(){clearInterval(pollTimer);pollTimer=setInterval(refresh,3000);}
   $('groupForm').addEventListener('submit',async event=>{event.preventDefault();const data=new FormData(event.currentTarget),name=String(data.get('name')||'').trim(),code=String(data.get('code')||'').trim();status('Opening workspace…');try{if(name==='GEOG328_instructor'){const password=String(data.get('password')||'');const result=await request('/instructor','POST',{groupName:name,password});auth={role:'instructor',name,password};renderInstructor(result);sessionStorage.removeItem(sessionKey);}else{const result=code?await request('/join','POST',{name,code}):await request('/groups','POST',{name});auth={role:'student',name,code:code||result.groupCode};renderStudent(result);sessionStorage.setItem(sessionKey,JSON.stringify(auth));}event.currentTarget.reset();updateInstructorField();show(auth.role);startPolling();status('Connected · updates automatically.');}catch(error){status(error.message,true);}});
+  $('passwordForm').addEventListener('submit',async event=>{
+    event.preventDefault();if(auth?.role!=='instructor')return;
+    const form=event.currentTarget,data=new FormData(form);
+    const current=String(data.get('current')||''),next=String(data.get('next')||''),confirm=String(data.get('confirm')||'');
+    const message=$('passwordStatus');
+    if(next!==confirm){message.textContent='The new passwords do not match.';return;}
+    message.textContent='Saving new password…';
+    try{
+      await request('/instructor/password','POST',{groupName:'GEOG328_instructor',currentPassword:current,newPassword:next});
+      auth.password=next;form.reset();message.textContent='Password updated. Use the new password next time you sign in.';
+    }catch(error){message.textContent=error.message;}
+  });
   function clearPendingImage(){pendingImageData='';$('exampleImagePreview').hidden=true;$('exampleImagePreview').removeAttribute('src');$('clearExampleImage').hidden=true;$('examplePaste').textContent='Paste an image here or choose a file';$('exampleImageFile').value='';}
   async function prepareImage(file){
     if(!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('Choose a PNG, JPEG, or WebP image.');

@@ -91,3 +91,15 @@
 #exampleImagePreview{max-width:320px;max-height:200px;object-fit:contain;border:1px solid #d3e2d7;border-radius:5px}
 .instructor-progress{font-size:.84rem!important;font-weight:800;color:#286455!important}
 @media(max-width:780px){.journal-resources ul{grid-template-columns:1fr}}
+.goldstream-context{display:grid;grid-template-columns:minmax(240px,.72fr) minmax(0,1.28fr);gap:1.3rem;align-items:stretch;margin:1.2rem 0 2rem;padding:1rem;background:#fff;border:1px solid #d9e6dc;border-radius:10px}
+.goldstream-context h3,.terrain-compare h3{font:700 1.3rem Fraunces,serif;color:#173a39;margin:.2rem 0 .6rem}
+.goldstream-context p,.terrain-compare p{color:#4b665e;line-height:1.55}
+#goldstreamMap{height:310px;border-radius:7px;z-index:0}
+#tinDataStatus{font-weight:800;color:#257261;margin:.65rem 0}
+.tin-controls select{width:100%;max-width:310px;padding:.55rem;border:1px solid #b9cfc0;border-radius:5px;background:#fff;color:#173a39;font:inherit}
+.terrain-compare{display:grid;grid-template-columns:minmax(220px,.7fr) minmax(0,1.3fr);gap:1.4rem;margin:1.3rem 0;padding:1.2rem;background:#fff;border:1px solid #d9e6dc;border-radius:10px}
+.terrain-metrics{display:flex;gap:.7rem;flex-wrap:wrap;margin:.9rem 0}.terrain-metrics span{padding:.55rem .8rem;border-radius:6px;background:#eef5ef;color:#284b43}.terrain-metrics strong{display:block;font-size:1.3rem;color:#173a39}
+#terrainProfile{display:block;width:100%;height:auto;max-height:260px;border:1px solid #e3eae3;border-radius:5px}
+.profile-key{display:flex;gap:1rem;flex-wrap:wrap;margin-top:.5rem;color:#34574d}.profile-key span{display:flex;align-items:center;gap:.35rem}.profile-key i{display:inline-block;width:25px;height:3px}.reference-line{background:#173a39}.raster-line{background:#c84b1c}.tin-line{background:#773f90}
+.password-settings{margin:1.3rem 0;padding:1rem;background:#f0f5ee;border:1px solid #d7e5d8;border-radius:7px}.password-settings summary{cursor:pointer;font-weight:800;color:#174d43}.password-settings form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;margin-top:.8rem}.password-settings form p{grid-column:1/-1;margin:.2rem 0}.password-settings label{display:grid;gap:.3rem;font-weight:700;color:#315a4c}.password-settings input{width:100%;padding:.65rem;border:1px solid #b9cfc0;border-radius:5px;font:inherit}.password-settings button{justify-self:start}
+@media(max-width:850px){.goldstream-context,.terrain-compare{grid-template-columns:1fr}.password-settings form{grid-template-columns:1fr}}

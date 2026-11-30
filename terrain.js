@@ -85,6 +85,64 @@
     for(const point of points)point.z=elevation(point.x,point.y);
     return {points,triangles:triangulate(points)};
   }
+  let currentMesh=null,viewYaw=-.78,viewPitch=.62;
+  function drawTin3d(canvas,wireframe) {
+    if(!currentMesh)return;
+    const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+    const {points,triangles,guided}=currentMesh;
+    const exaggeration=Number($('verticalExaggeration').value);
+    const cosY=Math.cos(viewYaw),sinY=Math.sin(viewYaw),cosP=Math.cos(viewPitch),sinP=Math.sin(viewPitch);
+    const world=p=>({x:p.x-.5,y:p.y-.5,z:(p.z-45)/180*.42*exaggeration});
+    const transform=p=>{const q=world(p),u=q.x*cosY-q.y*sinY,d=q.x*sinY+q.y*cosY;return {u,v:d*sinP-q.z*cosP,depth:d*cosP+q.z*sinP};};
+    const corners=[{x:0,y:0,z:45},{x:1,y:0,z:45},{x:1,y:1,z:45},{x:0,y:1,z:45}];
+    const transformed=[...points,...corners].map(transform);
+    const us=transformed.map(p=>p.u),vs=transformed.map(p=>p.v);
+    const midU=(Math.min(...us)+Math.max(...us))/2,midV=(Math.min(...vs)+Math.max(...vs))/2;
+    const scale=Math.min((w-72)/(Math.max(...us)-Math.min(...us)),(h-60)/(Math.max(...vs)-Math.min(...vs)));
+    const project=p=>({x:w/2+(p.u-midU)*scale,y:h/2+(p.v-midV)*scale,depth:p.depth});
+    const top=transformed.slice(0,points.length).map(project),base=transformed.slice(points.length).map(project);
+    ctx.clearRect(0,0,w,h);ctx.fillStyle=wireframe?'#faf7fc':'#f7faf6';ctx.fillRect(0,0,w,h);
+    ctx.beginPath();base.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();
+    ctx.fillStyle=wireframe?'#efe8f1':'#e2e8e1';ctx.fill();ctx.strokeStyle=wireframe?'#a38eae':'#a7b6aa';ctx.lineWidth=1.5;ctx.stroke();
+    const order=triangles.map(triangle=>({triangle,depth:triangle.reduce((sum,i)=>sum+top[i].depth,0)/3})).sort((a,b)=>a.depth-b.depth);
+    for(const {triangle} of order){
+      const a=top[triangle[0]],b=top[triangle[1]],c=top[triangle[2]];
+      ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.lineTo(c.x,c.y);ctx.closePath();
+      if(wireframe){ctx.fillStyle='rgba(133,91,155,.08)';ctx.fill();ctx.strokeStyle='#693c82bb';ctx.lineWidth=1.35;ctx.stroke();continue;}
+      const pa=world(points[triangle[0]]),pb=world(points[triangle[1]]),pc=world(points[triangle[2]]);
+      let nx=(pb.y-pa.y)*(pc.z-pa.z)-(pb.z-pa.z)*(pc.y-pa.y);
+      let ny=(pb.z-pa.z)*(pc.x-pa.x)-(pb.x-pa.x)*(pc.z-pa.z);
+      let nz=(pb.x-pa.x)*(pc.y-pa.y)-(pb.y-pa.y)*(pc.x-pa.x);
+      if(nz<0){nx=-nx;ny=-ny;nz=-nz;}
+      const norm=Math.hypot(nx,ny,nz)||1,light=clamp(.72+.25*(-.45*nx-.35*ny+.8*nz)/norm,.42,.98);
+      const mean=triangle.reduce((sum,i)=>sum+points[i].z,0)/3;
+      ctx.fillStyle=colour(mean,45,225);ctx.fill();
+      ctx.fillStyle=`rgba(19,36,38,${((1-light)*.48).toFixed(3)})`;ctx.fill();
+      if($('tinEdges').checked){ctx.strokeStyle='#183b3c66';ctx.lineWidth=.9;ctx.stroke();}
+    }
+    for(const i of [0,1,2,3]){
+      const p=top[points.findIndex(q=>Math.abs(q.x-corners[i].x)<1e-9&&Math.abs(q.y-corners[i].y)<1e-9)];
+      if(!p)continue;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(base[i].x,base[i].y);
+      ctx.strokeStyle=wireframe?'#947da4aa':'#667e73aa';ctx.lineWidth=1;ctx.stroke();
+    }
+    if(guided){
+      const rows=points.length/8;
+      for(const [column,color] of [[3,'#813c2e'],[4,'#2c6172']]){
+        ctx.beginPath();for(let r=0;r<rows;r++){const p=top[r*8+column];r?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);}
+        ctx.strokeStyle=color;ctx.lineWidth=wireframe?3:2.5;ctx.stroke();
+      }
+    }
+  }
+  function renderTin3d(){drawTin3d($('tinWire3d'),true);drawTin3d($('tinSurface3d'),false);}
+  for(const canvas of [$('tinWire3d'),$('tinSurface3d')]){
+    let last=null;
+    canvas.addEventListener('pointerdown',event=>{last={x:event.clientX,y:event.clientY};canvas.setPointerCapture(event.pointerId);});
+    canvas.addEventListener('pointermove',event=>{if(!last)return;viewYaw+=(event.clientX-last.x)*.009;viewPitch=clamp(viewPitch+(event.clientY-last.y)*.005,.18,1.35);last={x:event.clientX,y:event.clientY};renderTin3d();});
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,()=>{last=null;});
+    canvas.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;event.preventDefault();viewYaw+=(event.key==='ArrowLeft'?-1:event.key==='ArrowRight'?1:0)*.12;viewPitch=clamp(viewPitch+(event.key==='ArrowUp'?-1:event.key==='ArrowDown'?1:0)*.08,.18,1.35);renderTin3d();});
+  }
+  $('verticalExaggeration').addEventListener('input',()=>{$('verticalExaggerationLabel').textContent=Number($('verticalExaggeration').value).toFixed(1)+'×';renderTin3d();});
+  $('reset3d').addEventListener('click',()=>{viewYaw=-.78;viewPitch=.62;$('verticalExaggeration').value='2';$('verticalExaggerationLabel').textContent='2.0×';renderTin3d();});
   function renderTin(){
     const raster=$('rasterCanvas'),tin=$('tinCanvas'),a=raster.getContext('2d'),b=tin.getContext('2d'),w=550,h=550;
     const cells=21,min=45,max=225;
@@ -100,6 +158,7 @@
     }
     drawBreaklines(a,w,h,false);
     const count=Number($('tinCount').value),guided=$('tinShore').checked,{points,triangles}=tinPoints(count,guided);
+    currentMesh={points,triangles,guided};
     $('tinCountLabel').textContent=String(points.length);
     $('tinTriangleCount').textContent=`${triangles.length} triangles`;
     b.fillStyle='#e8ece1';b.fillRect(0,0,w,h);
@@ -113,6 +172,7 @@
     if(guided){b.fillStyle='#fff';b.strokeStyle='#173a39';for(const p of points.filter(p=>p.breakline)){
       b.beginPath();b.arc(p.x*w,p.y*h,2.4,0,Math.PI*2);b.fill();b.stroke();
     }}
+    renderTin3d();
   }
   for(const id of ['tinCount','tinShore','tinEdges'])$(id).addEventListener('input',renderTin);
   renderTin();

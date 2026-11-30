@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Terrain Analysis Studio · GEOG 328</title>
   <meta name="description" content="Compare a raster DEM and a breakline-guided TIN, then share real-world DTM, DSM, and CHM examples.">
-  <link rel="stylesheet" href="styles.css?v=terrain-3">
+  <link rel="stylesheet" href="styles.css?v=terrain-4">
 </head>
 <body>
 <header class="topbar"><a class="brand" href="./"><span class="brand-mark">◈</span><span>Terrain <strong>Analysis Studio</strong></span></a><span class="course">GEOG 328 · Terrain Surface Model</span></header>
@@ -18,6 +18,7 @@
     <div class="tin-controls"><label>Approximate TIN vertices <strong id="tinCountLabel">70</strong><input id="tinCount" type="range" min="40" max="160" step="10" value="70"></label><label class="toggle"><input id="tinShore" type="checkbox"> Enforce cliff-top and cliff-toe breaklines</label><label class="toggle"><input id="tinEdges" type="checkbox" checked> Show triangle edges</label></div>
     <div class="tin-layout"><article class="surface-card"><div class="card-top"><div><p class="eyebrow">REGULAR GRID</p><h3>Raster DEM</h3></div><b>21 × 21 cells</b></div><canvas id="rasterCanvas" width="550" height="550" aria-label="Raster model of an illustrative coastal bluff"></canvas><p>Regular cells keep the same size across the area. The narrow cliff face may fall between cell centres.</p></article><article class="surface-card"><div class="card-top"><div><p class="eyebrow">ADAPTIVE MESH</p><h3>Triangulated surface</h3></div><b id="tinTriangleCount">— triangles</b></div><canvas id="tinCanvas" width="550" height="550" aria-label="TIN model of an illustrative coastal bluff"></canvas><p>Switch on breaklines to make triangle edges follow the specified cliff top and toe. Vertices then concentrate at the sharp feature.</p></article></div>
     <div class="cliff-key" aria-label="Cliff feature legend"><span><i class="cliff-top"></i>Cliff top</span><span><i class="cliff-toe"></i>Cliff toe</span><small>Dashed lines show the feature location; solid lines appear when TIN edges are enforced.</small></div>
+    <section class="tin-3d" aria-labelledby="tin3dTitle"><div class="tin-3d-heading"><div><p class="eyebrow">SAME TIN · DIFFERENT VIEW</p><h3 id="tin3dTitle">Explore the triangles in 3D</h3><p>Drag either view to rotate. Both views use the vertices and breakline setting above.</p></div><div class="tin-3d-controls"><label for="verticalExaggeration">Vertical exaggeration <strong id="verticalExaggerationLabel">2.0×</strong></label><input id="verticalExaggeration" type="range" min="1" max="4" step="0.25" value="2"><button class="secondary" type="button" id="reset3d">Reset view</button></div></div><div class="tin-3d-grid"><figure><figcaption>Wireframe · triangle edges</figcaption><canvas id="tinWire3d" width="680" height="450" tabindex="0" aria-label="Rotatable 3D wireframe TIN. Drag or use arrow keys to rotate."></canvas></figure><figure><figcaption>Surface · elevation and facets</figcaption><canvas id="tinSurface3d" width="680" height="450" tabindex="0" aria-label="Rotatable 3D shaded TIN surface. Drag or use arrow keys to rotate."></canvas></figure></div><p class="fine-print">The 3D views are an orthographic illustration of the same constructed bluff, not a measured terrain model. Vertical exaggeration changes only the display.</p></section>
     <div class="tin-prompt-grid"><div><span>01</span><h3>Without breaklines</h3><p>Where do unconstrained triangles cross the cliff face? What detail might they miss?</p></div><div><span>02</span><h3>Follow the cliff</h3><p>Turn on breaklines. How do the triangle edges and the width of the cliff face change?</p></div><div><span>03</span><h3>Choose a structure</h3><p>When is a regular raster useful? When is a TIN with accurately mapped breaklines worth the extra work?</p></div></div>
     <p class="fine-print">This bluff is a constructed teaching surface, not a mapped BC coastline or a LiDAR survey. Both views sample the same invented elevation function. The TIN breakline option explicitly connects vertices along the cliff top and toe; it is a simplified constrained mesh. Real breaklines require surveyed positions and elevations. <a href="https://www.usgs.gov/ngp-standards-and-specifications/lidar-base-specification-glossary" target="_blank" rel="noopener">USGS breakline definitions</a> · <a href="https://pro.arcgis.com/en/pro-app/latest/help/data/tin/tin-editing-basics.htm" target="_blank" rel="noopener">ArcGIS TIN breaklines</a></p>
   </section>
@@ -31,6 +32,6 @@
   </section>
 </main>
 <footer>GEOG 328 · Terrain Analysis Studio <span>Source → structure → interpretation</span></footer>
-<script src="terrain.js?v=terrain-2"></script>
+<script src="terrain.js?v=terrain-4"></script>
 </body>
 </html>

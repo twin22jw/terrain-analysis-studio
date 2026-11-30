@@ -5,6 +5,8 @@
   let data = null, loading = false, yaw = -.75, pitch = .62;
   let zoom = 1, density = .7, scheduled = false, selectedIndex = null;
   let panX = 0, panY = 0, panMode = false, map = null, mapPoint = null;
+  let buildings = [], cornett = null, cornettIndex = null, selectedLandmark = '';
+  let rawTypes = [], gridTypes = [];
   const corners = {
     sw: [48.46290094245782, -123.3158577009899],
     se: [48.46293370947339, -123.30368349582544],
@@ -18,11 +20,59 @@
     const fx=x/900,fy=y/900;
     return [0,1].map(i=>lerp(lerp(corners.sw[i],corners.se[i],fx),lerp(corners.nw[i],corners.ne[i],fx),fy));
   }
-  function selectIndex(index){
+  function localPoint(lat,lng){
+    const ax=corners.se[1]-corners.sw[1], ay=corners.se[0]-corners.sw[0];
+    const bx=corners.nw[1]-corners.sw[1], by=corners.nw[0]-corners.sw[0];
+    const dx=lng-corners.sw[1], dy=lat-corners.sw[0], det=ax*by-ay*bx;
+    return [(dx*by-dy*bx)/det*900,(ax*dy-ay*dx)/det*900];
+  }
+  function insideRing(lng,lat,ring){
+    let inside=false;
+    for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+      const a=ring[i],b=ring[j];
+      if((a[1]>lat)!==(b[1]>lat) && lng<(b[0]-a[0])*(lat-a[1])/(b[1]-a[1])+a[0]) inside=!inside;
+    }
+    return inside;
+  }
+  function insideFeature(lat,lng,feature){
+    const rings=feature.geometry.coordinates;
+    return insideRing(lng,lat,rings[0]) && !rings.slice(1).some(ring=>insideRing(lng,lat,ring));
+  }
+  function inBuilding(lat,lng){
+    return buildings.some(feature=>{
+      const box=feature.box;
+      return lng>=box[0]&&lng<=box[2]&&lat>=box[1]&&lat<=box[3]&&insideFeature(lat,lng,feature);
+    });
+  }
+  function classify(point){
+    const size=data.grid.size;
+    const col=clamp(Math.floor(point[0]/5),0,size-1),row=clamp(Math.floor(point[1]/5),0,size-1);
+    const above=point[2]-data.dtm[row*size+col][2];
+    if(above<1.5) return 'ground';
+    const [lat,lng]=coordinate(point[0],point[1]);
+    return inBuilding(lat,lng)?'building':'vegetation';
+  }
+  function prepareTypes(){
+    rawTypes=data.raw_first.map(classify);
+    gridTypes=data.dsm.map(classify);
+    if(cornett){
+      const ring=cornett.geometry.coordinates[0];
+      const centre=ring.reduce((sum,p)=>[sum[0]+p[0]/ring.length,sum[1]+p[1]/ring.length],[0,0]);
+      let best=Infinity;
+      for(let i=0;i<data.dsm.length;i++){
+        if(gridTypes[i]!=='building')continue;
+        const [lat,lng]=coordinate(data.dsm[i][0],data.dsm[i][1]);
+        if(!insideFeature(lat,lng,cornett))continue;
+        const d=((lng-centre[0])*74000)**2+((lat-centre[1])*111000)**2;
+        if(d<best){best=d;cornettIndex=i;}
+      }
+    }
+  }
+  function selectIndex(index, landmark=''){
     if(!data)return;
-    selectedIndex=index;
+    selectedIndex=index;selectedLandmark=landmark;
     const terrain=data.dtm[index],surface=data.dsm[index];
-    $('cloudInspect').textContent=`Selected UTM ${Math.round(data.grid.xmin+terrain[0])} E, ${Math.round(data.grid.ymin+terrain[1])} N · DTM ${terrain[2].toFixed(1)} m · DSM ${surface[2].toFixed(1)} m · surface above ground ${(surface[2]-terrain[2]).toFixed(1)} m`;
+    $('cloudInspect').textContent=`${landmark?landmark+' · ':''}Selected UTM ${Math.round(data.grid.xmin+terrain[0])} E, ${Math.round(data.grid.ymin+terrain[1])} N · DTM ${terrain[2].toFixed(1)} m · DSM ${surface[2].toFixed(1)} m · surface above ground ${(surface[2]-terrain[2]).toFixed(1)} m`;
     if(map){
       const latlng=coordinate(terrain[0],terrain[1]);
       if(!mapPoint)mapPoint=L.circleMarker(latlng,{radius:7,color:'#fff',weight:2,fillColor:'#d74f1e',fillOpacity:1}).addTo(map);
@@ -37,24 +87,43 @@
       return;
     }
     map=L.map('cloudMap',{zoomControl:true,scrollWheelZoom:true,zoomSnap:.25});
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    const streets=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
       maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
+    const imagery=L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
+      maxZoom:20,attribution:'Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community'
+    });
+    L.control.layers({'OpenStreetMap':streets,'High-resolution imagery':imagery},null,{collapsed:false,position:'topright'}).addTo(map);
     const outline=L.polygon([corners.sw,corners.se,corners.ne,corners.nw],{
       color:'#d74f1e',weight:3,fillColor:'#f47b41',fillOpacity:.12
     }).addTo(map);
+    if(cornett){
+      L.geoJSON(cornett,{style:{color:'#f5bc44',weight:3,fillColor:'#f5bc44',fillOpacity:.18}})
+        .bindTooltip('Cornett Building',{permanent:true,direction:'top',className:'cornett-tooltip'}).addTo(map);
+    }
     map.fitBounds(outline.getBounds().pad(.1));
     L.control.scale({imperial:false}).addTo(map);
     const selectFromMap=event=>{
       if(!data||!outline.getBounds().contains(event.latlng))return;
-      const fx=clamp((event.latlng.lng-corners.sw[1])/(corners.se[1]-corners.sw[1]),0,.9999);
-      const fy=clamp((event.latlng.lat-corners.sw[0])/(corners.nw[0]-corners.sw[0]),0,.9999);
+      const [x,y]=localPoint(event.latlng.lat,event.latlng.lng);
+      const fx=clamp(x/900,0,.9999),fy=clamp(y/900,0,.9999);
       const size=data.grid.size;
       selectIndex(Math.floor(fy*size)*size+Math.floor(fx*size));
     };
     outline.on('click',selectFromMap);
     map.on('click',selectFromMap);
     requestAnimationFrame(()=>map.invalidateSize());
+  }
+  function locateCornett(){
+    if(!data||cornettIndex===null)return;
+    selectIndex(cornettIndex,'Cornett Building');
+    zoom=3; $('cloudZoom').value='3'; $('cloudZoomLabel').textContent='3.0×';
+    panX=0;panY=0;
+    const point=project(data.dsm[cornettIndex],Math.cos(yaw),Math.sin(yaw),Math.cos(pitch),Math.sin(pitch),.52*zoom,canvases[1].width,canvases[1].height);
+    panX+=canvases[1].width/2-point.x;
+    panY+=canvases[1].height/2-point.y;
+    if(map) map.flyTo(coordinate(data.dsm[cornettIndex][0],data.dsm[cornettIndex][1]),18);
+    schedule();
   }
 
   function colour(z) {
@@ -85,7 +154,7 @@
     schedule();
   }
 
-  function draw(canvas, points, gridPoints) {
+  function draw(canvas, points, gridPoints, types=null) {
     const ctx = canvas.getContext('2d'), width = canvas.width, height = canvas.height;
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
     const cosP = Math.cos(pitch), sinP = Math.sin(pitch), scale = .52 * zoom;
@@ -97,11 +166,13 @@
     const visible = [];
     for(let i=0;i<points.length;i++){
       if(((Math.imul(i + 1, 2654435761) >>> 0) % 100) >= density * 100) continue;
-      visible.push(p(points[i]));
+      const type=types?.[i];
+      if(type&&!document.querySelector(`[data-cloud-type="${type}"]`).checked)continue;
+      visible.push({...p(points[i]),type});
     }
     visible.sort((a,b) => a.depth - b.depth);
     for(const point of visible){
-      ctx.fillStyle = colour(point.z);
+      ctx.fillStyle = point.type?({ground:'#57c9d3',building:'#f0b44d',vegetation:'#91d875'}[point.type]):colour(point.z);
       ctx.fillRect(point.x - 1.25, point.y - 1.25, 2.5, 2.5);
     }
     if(selectedIndex !== null){
@@ -110,6 +181,13 @@
       ctx.strokeStyle = '#fff7bf';ctx.lineWidth = 3;ctx.stroke();
       ctx.beginPath();ctx.arc(selected.x, selected.y, 3, 0, Math.PI*2);
       ctx.fillStyle = '#fff7bf';ctx.fill();
+      if(selectedLandmark){
+        ctx.font='700 15px DM Sans, sans-serif';
+        const labelWidth=ctx.measureText(selectedLandmark).width+16;
+        const labelX=clamp(selected.x+13,8,width-labelWidth-8),labelY=clamp(selected.y-28,8,height-31);
+        ctx.fillStyle='#fff9e8';ctx.fillRect(labelX,labelY,labelWidth,25);
+        ctx.fillStyle='#173a39';ctx.fillText(selectedLandmark,labelX+8,labelY+18);
+      }
     }
     ctx.fillStyle = '#d1e8e1';ctx.font = '600 17px DM Sans, sans-serif';
     ctx.fillText('UVic campus area · 900 × 900 m', 20, 29);
@@ -123,24 +201,34 @@
     const mode = document.querySelector('input[name="cloudMode"]:checked').value;
     const ground = mode === 'raw' ? data.raw_ground : data.dtm;
     const surface = mode === 'raw' ? data.raw_first : data.dsm;
-    draw(canvases[0], ground, data.dtm); draw(canvases[1], surface, data.dsm);
+    draw(canvases[0], ground, data.dtm);
+    draw(canvases[1], surface, data.dsm, mode==='raw'?rawTypes:gridTypes);
     $('cloudGroundCount').textContent = mode === 'raw'
       ? `${ground.length.toLocaleString()} sampled ground-classified returns from the source tile`
       : `${ground.length.toLocaleString()} 5 m terrain-height samples`;
     $('cloudSurfaceCount').textContent = mode === 'raw'
-      ? `${surface.length.toLocaleString()} sampled first returns (ground and non-ground)`
-      : `${surface.length.toLocaleString()} 5 m top-surface samples`;
+      ? `${surface.length.toLocaleString()} sampled first returns · coloured by terrain height and mapped footprints`
+      : `${surface.length.toLocaleString()} 5 m top-surface samples · coloured by terrain height and mapped footprints`;
   }
   function schedule() {if(!scheduled){scheduled = true;requestAnimationFrame(render);}}
 
   async function load() {
-    initMap();
     if(data || loading) {schedule();return;}
     loading = true;
     try {
-      const response = await fetch('uvic-cloud.json');
+      const [response,footprints]=await Promise.all([fetch('uvic-cloud.json'),fetch('uvic-buildings.geojson')]);
       if(!response.ok) throw Error(`HTTP ${response.status}`);
+      if(!footprints.ok) throw Error(`building map HTTP ${footprints.status}`);
       data = await response.json();
+      const shapes=await footprints.json();
+      buildings=shapes.features.map(feature=>{
+        const coords=feature.geometry.coordinates[0];
+        feature.box=[Math.min(...coords.map(p=>p[0])),Math.min(...coords.map(p=>p[1])),Math.max(...coords.map(p=>p[0])),Math.max(...coords.map(p=>p[1]))];
+        return feature;
+      });
+      cornett=buildings.find(feature=>feature.properties.name==='Cornett Building');
+      prepareTypes();
+      initMap();
       const s = data.source, grid = data.grid;
       status.textContent = `${s.point_count_crop.toLocaleString()} source returns in the campus-area crop · ${grid.ground_cells_observed.toLocaleString()} observed ground cells · ${s.year} survey`;
       schedule();
@@ -153,6 +241,8 @@
   $('cloudTab').addEventListener('click', load);
   if(!$('cloudPanel').hidden) load();
   document.querySelectorAll('input[name="cloudMode"]').forEach(input => input.addEventListener('change', schedule));
+  document.querySelectorAll('[data-cloud-type]').forEach(input=>input.addEventListener('change',schedule));
+  $('locateCornett').addEventListener('click',locateCornett);
   $('cloudDensity').addEventListener('input', event => {
     density = Number(event.target.value) / 100;
     $('cloudDensityLabel').textContent = event.target.value + '%'; schedule();

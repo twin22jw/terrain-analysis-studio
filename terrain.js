@@ -23,28 +23,18 @@
 
   const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
   const lerp = (a,b,t) => a+(b-a)*t;
-  const ramp=[[40,107,115],[133,185,153],[224,232,171],[222,166,100],[146,80,79]];
+  const ramp=[[58,124,95],[104,161,98],[191,193,118],[156,112,72],[222,225,216]];
   function colour(value,min,max,alpha=1) {
     const t=clamp((value-min)/(max-min),0,.9999)*(ramp.length-1),i=Math.floor(t),f=t-i;
     const rgb=ramp[i].map((v,k)=>Math.round(lerp(v,ramp[i+1][k],f)));
     return `rgba(${rgb.join(',')},${alpha})`;
   }
-  // Invented surface: a sloping upland, a narrow steep face, and a lower terrace.
-  // The two curves mark cliff top and toe, where surface slope changes sharply.
-  const cliffTop = y => .45 + .075*Math.sin(2*Math.PI*y+.3);
-  const cliffToe = y => cliffTop(y)+.038;
+  // Invented mountain landscape with several peaks, ridges, and broad lowlands.
   function elevation(x,y) {
-    const relative=(x-cliffTop(y))/(cliffToe(y)-cliffTop(y));
-    const drop=clamp(relative,0,1);
-    return 195 - 18*x + 18*y + 7*Math.sin(2*Math.PI*y)*Math.cos(2*Math.PI*x) - 125*drop;
-  }
-  function drawBreaklines(ctx,w,h,emphasize) {
-    ctx.save();ctx.setLineDash(emphasize?[]:[6,5]);ctx.lineWidth=emphasize?2.8:1.5;
-    for (const [curve,color] of [[cliffTop,'#813c2e'],[cliffToe,'#2c6172']]) {
-      ctx.beginPath();for(let i=0;i<=100;i++){const y=i/100,x=curve(y);i?ctx.lineTo(x*w,y*h):ctx.moveTo(x*w,y*h);}
-      ctx.strokeStyle=color;ctx.stroke();
-    }
-    ctx.restore();
+    const peak=(cx,cy,sx,sy,height)=>height*Math.exp(-(((x-cx)/sx)**2+((y-cy)/sy)**2)/2);
+    return 48 + peak(.30,.34,.14,.15,131) + peak(.61,.58,.15,.12,113)
+      + peak(.72,.25,.10,.11,69) + peak(.45,.43,.27,.065,25)
+      - peak(.49,.72,.12,.10,12);
   }
   function circumcircle(a,b,c){
     const d=2*(a.x*(b.y-c.y)+b.x*(c.y-a.y)+c.x*(a.y-b.y));if(Math.abs(d)<1e-10)return null;
@@ -64,24 +54,19 @@
     }
     return triangles.filter(triangle=>triangle.every(index=>index<limit));
   }
-  function tinPoints(count,guided) {
-    if (guided) {
-      const rows=Math.max(5,Math.round(count/8)),points=[];
-      for(let r=0;r<rows;r++){
-        const y=r/(rows-1),top=cliffTop(y),toe=cliffToe(y);
-        for(const [column,x] of [0,top-.23,top-.10,top,toe,toe+.10,toe+.23,1].entries())
-          points.push({x,y,z:elevation(x,y),breakline:column===3||column===4});
-      }
-      const triangles=[];
-      for(let r=0;r<rows-1;r++)for(let c=0;c<7;c++){
-        const a=r*8+c,b=a+1,d=a+8,e=d+1;
-        triangles.push([a,b,d],[b,e,d]);
-      }
-      return {points,triangles};
-    }
+  function tinPoints(count,adaptive) {
     let seed=2166136261;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
     const points=[{x:0,y:0},{x:1,y:0},{x:0,y:1},{x:1,y:1}];
-    for(let i=0;i<count-4;i++)points.push({x:.01+.98*rand(),y:.01+.98*rand()});
+    while(points.length<count){
+      const x=.01+.98*rand(),y=.01+.98*rand();
+      if(adaptive){
+        const h=.012,dx=(elevation(clamp(x+h,0,1),y)-elevation(clamp(x-h,0,1),y))/(2*h);
+        const dy=(elevation(x,clamp(y+h,0,1))-elevation(x,clamp(y-h,0,1)))/(2*h);
+        const chance=.13+.87*clamp(Math.hypot(dx,dy)/380,0,1);
+        if(rand()>chance)continue;
+      }
+      points.push({x,y});
+    }
     for(const point of points)point.z=elevation(point.x,point.y);
     return {points,triangles:triangulate(points)};
   }
@@ -95,17 +80,16 @@
       const a=r*size+c,b=a+1,d=a+size,e=d+1;
       triangles.push([a,b,d],[b,e,d]);
     }
-    return {points,triangles,gridSize:size,guided:false};
+    return {points,triangles,gridSize:size};
   })();
   let currentMesh=null,viewYaw=-.78,viewPitch=.62;
   function drawMesh3d(canvas,mesh,mode) {
     if(!mesh)return;
     const wireframe=mode==='wire',regular=mode==='dem';
     const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
-    const {points,triangles,guided,gridSize}=mesh;
-    const exaggeration=Number($('verticalExaggeration').value);
+    const {points,triangles,gridSize}=mesh;
     const cosY=Math.cos(viewYaw),sinY=Math.sin(viewYaw),cosP=Math.cos(viewPitch),sinP=Math.sin(viewPitch);
-    const world=p=>({x:p.x-.5,y:p.y-.5,z:(p.z-45)/180*.42*exaggeration});
+    const world=p=>({x:p.x-.5,y:p.y-.5,z:(p.z-45)/180*.72});
     const transform=p=>{const q=world(p),u=q.x*cosY-q.y*sinY,d=q.x*sinY+q.y*cosY;return {u,v:d*sinP-q.z*cosP,depth:d*cosP+q.z*sinP};};
     const corners=[{x:0,y:0,z:45},{x:1,y:0,z:45},{x:1,y:1,z:45},{x:0,y:1,z:45}];
     const transformed=[...points,...corners].map(transform);
@@ -151,13 +135,6 @@
       if(!p)continue;ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(base[i].x,base[i].y);
       ctx.strokeStyle=wireframe?'#947da4aa':'#667e73aa';ctx.lineWidth=1;ctx.stroke();
     }
-    if(guided){
-      const rows=points.length/8;
-      for(const [column,color] of [[3,'#813c2e'],[4,'#2c6172']]){
-        ctx.beginPath();for(let r=0;r<rows;r++){const p=top[r*8+column];r?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y);}
-        ctx.strokeStyle=color;ctx.lineWidth=wireframe?3:2.5;ctx.stroke();
-      }
-    }
   }
   function renderTin3d(){drawMesh3d($('demSurface3d'),dem3dMesh,'dem');drawMesh3d($('tinWire3d'),currentMesh,'wire');drawMesh3d($('tinSurface3d'),currentMesh,'surface');}
   for(const canvas of [$('demSurface3d'),$('tinWire3d'),$('tinSurface3d')]){
@@ -167,8 +144,7 @@
     for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,()=>{last=null;});
     canvas.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return;event.preventDefault();viewYaw+=(event.key==='ArrowLeft'?-1:event.key==='ArrowRight'?1:0)*.12;viewPitch=clamp(viewPitch+(event.key==='ArrowUp'?-1:event.key==='ArrowDown'?1:0)*.08,.18,1.35);renderTin3d();});
   }
-  $('verticalExaggeration').addEventListener('input',()=>{$('verticalExaggerationLabel').textContent=Number($('verticalExaggeration').value).toFixed(1)+'×';renderTin3d();});
-  $('reset3d').addEventListener('click',()=>{viewYaw=-.78;viewPitch=.62;$('verticalExaggeration').value='2';$('verticalExaggerationLabel').textContent='2.0×';renderTin3d();});
+  $('reset3d').addEventListener('click',()=>{viewYaw=-.78;viewPitch=.62;renderTin3d();});
   function renderTin(){
     const raster=$('rasterCanvas'),tin=$('tinCanvas'),a=raster.getContext('2d'),b=tin.getContext('2d'),w=550,h=550;
     const cells=21,min=45,max=225;
@@ -182,9 +158,8 @@
       a.beginPath();a.moveTo(i*w/cells,0);a.lineTo(i*w/cells,h);a.stroke();
       a.beginPath();a.moveTo(0,i*h/cells);a.lineTo(w,i*h/cells);a.stroke();
     }
-    drawBreaklines(a,w,h,false);
-    const count=Number($('tinCount').value),guided=$('tinShore').checked,{points,triangles}=tinPoints(count,guided);
-    currentMesh={points,triangles,guided};
+    const count=Number($('tinCount').value),adaptive=$('tinAdaptive').checked,{points,triangles}=tinPoints(count,adaptive);
+    currentMesh={points,triangles};
     $('tinCountLabel').textContent=String(points.length);
     $('tinTriangleCount').textContent=`${triangles.length} triangles`;
     b.fillStyle='#e8ece1';b.fillRect(0,0,w,h);
@@ -194,13 +169,11 @@
       b.fillStyle=colour(p.reduce((sum,v)=>sum+v.z,0)/3,min,max);b.fill();
       if($('tinEdges').checked){b.strokeStyle='#284e5077';b.lineWidth=.7;b.stroke();}
     }
-    drawBreaklines(b,w,h,guided);
-    if(guided){b.fillStyle='#fff';b.strokeStyle='#173a39';for(const p of points.filter(p=>p.breakline)){
-      b.beginPath();b.arc(p.x*w,p.y*h,2.4,0,Math.PI*2);b.fill();b.stroke();
-    }}
+    b.fillStyle='#173a39';b.strokeStyle='#fff';b.lineWidth=1;
+    for(const point of points){b.beginPath();b.arc(point.x*w,point.y*h,2.8,0,Math.PI*2);b.fill();b.stroke();}
     renderTin3d();
   }
-  for(const id of ['tinCount','tinShore','tinEdges'])$(id).addEventListener('input',renderTin);
+  for(const id of ['tinCount','tinAdaptive','tinEdges'])$(id).addEventListener('input',renderTin);
   renderTin();
 
   async function request(path,method='GET',body,code=''){

@@ -6,3 +6,10 @@
 .tin-3d-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:1100px){.tin-3d-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:850px){.tin-3d-grid{grid-template-columns:1fr}}
+.tin-3d{margin-top:0;padding:1.6rem}
+.tin-3d h2{font:700 clamp(2.2rem,4vw,3.7rem) Fraunces,Georgia,serif;color:#214943;margin:0 0 .45rem}
+.tin-3d-heading{align-items:center}
+.tin-3d-heading .secondary{flex:none}
+.tin-benefits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem 1.5rem;margin:1.15rem 0 1.4rem}
+.tin-benefits p{margin:0;padding:.85rem 1rem;border-left:4px solid #85a87a;background:#f0f5ed;color:#315c4d;font-size:1.02rem;font-weight:600;line-height:1.45}
+@media(max-width:850px){.tin-benefits{grid-template-columns:1fr}.tin-3d-heading .secondary{margin-top:1rem}}

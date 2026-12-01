@@ -138,3 +138,26 @@
 .wetness-lab button:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:900px){.terrain-lab{grid-template-columns:1fr}.terrain-map{height:390px}.hydro-map-wrap{justify-self:start}}
 @media(max-width:520px){.terrain-lab{padding:1rem}.hydro-toggles{grid-template-columns:1fr}.terrain-map{height:340px}}
+
+.hydro-visuals,.viewshed-visuals{min-width:0}
+.hydro-visuals{display:grid;gap:1.2rem}
+.flow-step-status{padding:.65rem .8rem;background:#f3f4e9;border-left:4px solid #d68642;border-radius:4px;font-weight:700;color:#315b50!important}
+.regional-map-block{border-top:1px solid #d9e5db;padding-top:1rem}
+.regional-map-block label{display:inline-flex;align-items:center;gap:.45rem;font-weight:800;color:#315b50;margin-bottom:.55rem}
+.regional-map-block input{accent-color:#8c298f}
+.regional-map{height:310px;border:1px solid #cadbd2;border-radius:6px;z-index:0}
+.regional-map-block p{font-size:.81rem;color:#557269;line-height:1.5;margin:.5rem 0}
+.wetness-visuals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;min-width:0}
+.wetness-visuals figure{margin:0;min-width:0;border:1px solid #d4e2d7;border-radius:6px;overflow:hidden;background:#f5f8f2}
+.wetness-visuals figcaption{font-weight:800;color:#214943;padding:.5rem .65rem}
+.wetness-visuals canvas{display:block;width:100%;height:auto;image-rendering:pixelated;cursor:crosshair}
+.wetness-visuals canvas:focus-visible,.viewshed-visuals canvas:focus-visible{outline:3px solid #e7a857;outline-offset:-3px}
+.wetness-visuals figure>p{font-size:.74rem;color:#557269;padding:0 .65rem;margin:.5rem 0}
+.wetness-visuals .twi-result{grid-column:1/-1;width:min(100%,360px);justify-self:center}
+.wetness-visuals .twi-result[hidden]{display:none}
+.wetness-visuals .twi-gradient{padding:0 .65rem}
+.viewshed-3d-heading{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin:1rem 0 .5rem;color:#214943}
+.viewshed-visuals canvas{display:block;width:100%;height:auto;border:1px solid #cadbd2;border-radius:6px;cursor:grab;touch-action:none}
+.viewshed-visuals canvas:active{cursor:grabbing}
+.viewshed-visuals>p{font-size:.78rem;color:#557269;line-height:1.5;margin:.45rem 0}
+@media(max-width:520px){.wetness-visuals{grid-template-columns:1fr}.wetness-visuals .twi-result{grid-column:1}}

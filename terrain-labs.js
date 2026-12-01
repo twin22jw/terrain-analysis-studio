@@ -146,8 +146,14 @@
           const p=receiver[i];if(p<0||lake[i])continue;
           const x=(i%n+.5)*cell,y=(Math.floor(i/n)+.5)*cell;
           const tx=(p%n+.5)*cell,ty=(Math.floor(p/n)+.5)*cell;
-          if(paths&&accumulation[i]>=threshold){fctx.strokeStyle='#1979b0';fctx.lineWidth=3.5;fctx.beginPath();fctx.moveTo(x,y);fctx.lineTo(tx,ty);fctx.stroke();}
-          if(arrows){const angle=Math.atan2(ty-y,tx-x);fctx.strokeStyle='#354b46';fctx.lineWidth=1;fctx.beginPath();fctx.moveTo(x,y);fctx.lineTo(x+7*Math.cos(angle),y+7*Math.sin(angle));fctx.stroke();}
+          if(paths&&accumulation[i]-1>=threshold){fctx.strokeStyle='#1979b0';fctx.lineWidth=3.5;fctx.beginPath();fctx.moveTo(x,y);fctx.lineTo(tx,ty);fctx.stroke();}
+          if(arrows){
+            const angle=Math.atan2(ty-y,tx-x),tipX=x+7*Math.cos(angle),tipY=y+7*Math.sin(angle);
+            fctx.strokeStyle='#354b46';fctx.lineWidth=1.2;
+            fctx.beginPath();fctx.moveTo(x,y);fctx.lineTo(tipX,tipY);
+            fctx.moveTo(tipX,tipY);fctx.lineTo(tipX-3*Math.cos(angle-.65),tipY-3*Math.sin(angle-.65));
+            fctx.moveTo(tipX,tipY);fctx.lineTo(tipX-3*Math.cos(angle+.65),tipY-3*Math.sin(angle+.65));fctx.stroke();
+          }
         }
         shoreline(fctx);
         if(boundary){
@@ -198,7 +204,7 @@
         if(event.key==='Enter'||event.key===' '){event.preventDefault();if(canvas===wet)selectWet(focus);else $('flowStatus').textContent=`Focused cell: ${accumulation[focus]-1} upstream cells · ${basin[focus]?'routes toward reservoir':'routes elsewhere'}.`;}
       });
       ['flowDirections','flowAccumulation','flowChannels','flowBasin','channelThreshold'].forEach(id=>$(id).addEventListener('input',paintFlow));
-      document.querySelectorAll('input[name="wetnessGuess"]').forEach(input=>input.addEventListener('change',()=>{$('revealWetness').disabled=selected.length!==2;}));
+      document.querySelectorAll('input[name="wetnessGuess"]').forEach(input=>input.addEventListener('change',()=>{$('revealWetness').disabled=selected.length!==2||revealed;}));
       $('resetWetness').addEventListener('click',()=>{selected=[];revealed=false;$('revealWetness').disabled=true;document.querySelectorAll('input[name="wetnessGuess"]').forEach(input=>input.checked=false);$('wetnessStatus').textContent='Choose cell A, then cell B.';paintWet();});
       $('revealWetness').addEventListener('click',()=>{
         if(selected.length!==2||revealed)return;

@@ -24,6 +24,9 @@
       canvas.width = canvas.height = size;
       const ctx = canvas.getContext('2d');
       let overlay, marker;
+      const cornettLatLng=[48.4641,-123.31275];
+      const cornettCell=locate(...cornettLatLng);
+      L.circleMarker(cornettLatLng,{radius:9,color:'#684c08',weight:2,fillColor:'#ffd65a',fillOpacity:1}).addTo(map).bindTooltip('Cornett Building · terrain target',{permanent:true,direction:'top'});
       function locate(lat, lng) {
         const x = clamp(Math.floor((lng-bounds[0][1])/(bounds[1][1]-bounds[0][1])*size),0,size-1);
         const y = clamp(Math.floor((lat-bounds[0][0])/(bounds[1][0]-bounds[0][0])*size),0,size-1);
@@ -33,6 +36,7 @@
         const eye = z[row*size+col] + 1.7;
         const image = ctx.createImageData(size,size), pixels=image.data;
         let visible = 0;
+        let cornettSeen=true;
         for(let y=0;y<size;y++) for(let x=0;x<size;x++) {
           const index=y*size+x, dx=x-col, dy=y-row;
           const steps=Math.ceil(Math.hypot(dx,dy));
@@ -44,6 +48,7 @@
             if(z[sy*size+sx] > eye+(target-eye)*fraction) {seen=false;break;}
           }
           if(seen)visible++;
+          if(x===cornettCell[0]&&y===cornettCell[1])cornettSeen=seen;
           const k=4*((size-1-y)*size+x);
           pixels[k]=seen?22:75; pixels[k+1]=seen?169:79;
           pixels[k+2]=seen?105:104; pixels[k+3]=seen?160:180;
@@ -56,6 +61,7 @@
         if(marker)marker.setLatLng([lat,lng]);
         else marker=L.circleMarker([lat,lng],{radius:8,color:'#fff',weight:3,fillColor:'#d05d24',fillOpacity:1}).addTo(map);
         $('viewshedStatus').textContent=`Observer at ${Math.round(data.grid.xmin+(col+.5)*5)} E, ${Math.round(data.grid.ymin+(row+.5)*5)} N · ${Math.round(visible/(size*size)*100)}% of sampled ground cells terrain-visible.`;
+        $('cornettMission').textContent=cornettSeen?'Cornett terrain target: visible from this observer. Try another location.':'Cornett terrain target: hidden by intervening ground. Mission found!';
       }
       map.on('click',event=>{
         if(!frame.getBounds().contains(event.latlng))return;
@@ -63,7 +69,7 @@
         show(col,row);
       });
       show(Math.floor(size/2),Math.floor(size/2));
-      $('derivativesTab').addEventListener('click',()=>setTimeout(()=>{map.invalidateSize();map.fitBounds(frame.getBounds().pad(.06));},0));
+      $('applicationsTab').addEventListener('click',()=>setTimeout(()=>{map.invalidateSize();map.fitBounds(frame.getBounds().pad(.06));},0));
     } catch(error) { $('viewshedStatus').textContent=`Could not load the viewshed: ${error.message}`; }
   }
 
@@ -193,7 +199,7 @@
           regional.fitBounds(mapped.getBounds().pad(.08));
           $('regionalBoundary').addEventListener('change',()=>{if($('regionalBoundary').checked)mapped.addTo(regional);else regional.removeLayer(mapped);});
         }catch(error){$('regionalBoundary').disabled=true;document.querySelector('.regional-map-block>p').textContent=`CRD mapped boundary unavailable: ${error.message}`;}
-        $('derivativesTab').addEventListener('click',()=>setTimeout(()=>regional.invalidateSize(),0));
+        $('applicationsTab').addEventListener('click',()=>setTimeout(()=>regional.invalidateSize(),0));
       }
     } catch(error){$('flowStatus').textContent=`Could not load hydrology: ${error.message}`;}
   }

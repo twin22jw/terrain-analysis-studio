@@ -171,4 +171,5 @@
 .twi-scale i{position:absolute;top:-5px;width:6px;height:34px;background:#173a39;transform:translateX(-50%);box-shadow:0 0 0 2px white}
 .twi-scale-labels{display:flex;justify-content:space-between;gap:1rem;font-size:.84rem;color:#557269;margin-top:.55rem}
 .twi-result-panel .lab-limit{max-width:70ch;margin-bottom:0}
+.terrain-key .cornett-key{background:#ffd65a;border:2px solid #684c08;border-radius:50%}
 @media(max-width:520px){.twi-explain{grid-template-columns:1fr}.twi-slope-figure,.twi-water-figure{min-height:160px}}

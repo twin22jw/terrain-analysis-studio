@@ -124,13 +124,27 @@
   document.querySelectorAll('input[name="derivativeMode"]').forEach(input=>input.addEventListener('change',()=>{mode=input.value;renderAll();}));
   const updateLight=()=>{
     const az=Number($('hillshadeAzimuth').value);
+    const altitude=Number($('hillshadeAltitude').value);
     $('azimuthValue').textContent=`${az}° · ${direction(az)}`;
-    $('altitudeValue').textContent=$('hillshadeAltitude').value+'°';
+    $('altitudeValue').textContent=altitude+'°';
+    const radians=az*Math.PI/180;
+    const compassX=78+53*Math.sin(radians), compassY=96-53*Math.cos(radians);
+    $('azimuthSun').setAttribute('cx',compassX);
+    $('azimuthSun').setAttribute('cy',compassY);
+    $('azimuthRay').setAttribute('x2',compassX);
+    $('azimuthRay').setAttribute('y2',compassY);
+    const angle=altitude*Math.PI/180;
+    const sideX=241+56*Math.cos(angle), sideY=145-56*Math.sin(angle);
+    $('altitudeSun').setAttribute('cx',sideX);
+    $('altitudeSun').setAttribute('cy',sideY);
+    $('altitudeRay').setAttribute('x2',sideX);
+    $('altitudeRay').setAttribute('y2',sideY);
     renderAll();
   };
   $('hillshadeAzimuth').addEventListener('input',updateLight);
   $('hillshadeAltitude').addEventListener('input',updateLight);
   $('hillshadeReset').addEventListener('click',()=>{$('hillshadeAzimuth').value=315;$('hillshadeAltitude').value=45;updateLight();});
+  updateLight();
   function setupMap(){
     if(typeof L==='undefined')return;
     map=L.map('derivativeContextMap',{scrollWheelZoom:false}).setView([48.4561,-123.3212],15);
